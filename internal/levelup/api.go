@@ -18,7 +18,7 @@ import (
 
 type Object = map[string]any
 
-const Version = "0.4.0"
+const Version = "0.4.1"
 
 // Actions is the complete permission list declared in mengka-plugin.json. Keep it minimal:
 // the framework rejects manifests that declare removed or unknown actions.
