@@ -38,7 +38,7 @@ func TestProjectAliasUsedInChatOnly(t *testing.T) {
 	if err := e.repair(user); err != nil {
 		t.Fatal(err)
 	}
-	if tasks := stringsList(last(api, "execute_level_tasks")["tasks"]); len(tasks) != 1 || tasks[0] != official {
+	if tasks := stringsList(last(api, "level_task_management")["tasks"]); len(tasks) != 1 || tasks[0] != official {
 		t.Fatalf("repair must submit official name, got %v", tasks)
 	}
 	if got := message(api); !strings.Contains(got, alias) || strings.Contains(got, official) {
@@ -121,5 +121,42 @@ func TestValidateTaskAliasesRejectsAmbiguousInputs(t *testing.T) {
 		if err := validateTaskAliases(aliases); err == nil {
 			t.Errorf("accepted invalid aliases: %v", aliases)
 		}
+	}
+}
+
+func TestOlderSavedTemplatesStayValid(t *testing.T) {
+	legacy := map[string]string{
+		"menu":                 "等级菜单\n{{开始登录}} | {{立即补挂}}\n{{项目开关}} | {{电脑登录}}\n{{继续验证}} | {{取消操作}}",
+		"error_tier":           "当前框架权益不支持此操作。",
+		"login_failed":         "本次登录未成功，先发“{{取消操作}}”。",
+		"error_device_pending": "指纹创建结果尚未确认",
+		"slider_backend":       "请到Mengka后台完成滑块，再发送“{{继续验证}}”。{{后台地址}}",
+	}
+	if err := validateReplyTemplates(legacy); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateReplyTemplates(map[string]string{"error_tier": "{{框架说明}}{{框架说明}}"}); err != nil {
+		t.Fatal("optional token used twice", err)
+	}
+	if err := validateReplyTemplates(map[string]string{"menu": legacy["menu"] + "{{自动登录}}{{自动登录}}"}); err == nil {
+		t.Fatal("menu command duplicated")
+	}
+	if !includes(repliesByID["menu"].Optional, "自动登录") || len(repliesByID["login_choose_protocol"].Optional) != 0 {
+		t.Fatal("optional tokens not exposed")
+	}
+	e, api, _ := fixture(t)
+	e.Config.ReplyTemplates = legacy
+	if err := e.replyError(user, &RemoteError{Code: "TIER_CAPABILITY_FORBIDDEN", Message: "Free 版不支持"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := message(api); got != "当前框架权益不支持此操作。" {
+		t.Fatalf("legacy tier text: %q", got)
+	}
+	e.Config.ReplyTemplates = nil
+	if err := e.replyError(user, &RemoteError{Code: "TIER_CAPABILITY_FORBIDDEN", Message: "Free 版不支持"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := message(api); !strings.Contains(got, "框架提示：Free 版不支持。") {
+		t.Fatalf("framework reason missing: %q", got)
 	}
 }

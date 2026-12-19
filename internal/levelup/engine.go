@@ -1,7 +1,6 @@
 package levelup
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"sort"
@@ -12,86 +11,25 @@ import (
 )
 
 type Config struct {
-	BotQQ           int64             `json:"bot_qq"`
-	BotProtocolID   *int64            `json:"bot_protocol_id"`
-	PadProtocolID   *int64            `json:"pad_protocol_id"`
-	LinuxProtocolID *int64            `json:"linux_protocol_id"`
-	AdminURL        string            `json:"admin_url"`
-	DataDir         string            `json:"data_dir"`
-	SessionMinutes  int               `json:"session_minutes"`
-	QuickLogin      bool              `json:"quick_login"`
-	WebListen       string            `json:"web_listen"`
-	TaskAliases     map[string]string `json:"task_aliases,omitempty"`
-	ReplyTemplates  map[string]string `json:"reply_templates,omitempty"`
-}
-type Bot struct {
-	QQ, PID, Device, Status, NT, Level int64
-	Kind                               string
-	Raw                                Object
-}
-type Directory struct {
-	Bots      []Bot
-	Protocols []any
+	BotQQ         int64  `json:"bot_qq"`
+	BotProtocolID *int64 `json:"bot_protocol_id"`
+	// PadProtocolID is the v0.3.x single login protocol; read only while login_protocols is absent.
+	PadProtocolID   *int64 `json:"pad_protocol_id"`
+	LinuxProtocolID *int64 `json:"linux_protocol_id"`
+	// LoginProtocols: nil keeps the legacy defaults, an empty list closes self-service login.
+	LoginProtocols       []LoginProtocol   `json:"login_protocols"`
+	AdminURL             string            `json:"admin_url"`
+	DataDir              string            `json:"data_dir"`
+	SessionMinutes       int               `json:"session_minutes"`
+	QuickLogin           bool              `json:"quick_login"`
+	SliderBackend        bool              `json:"slider_backend"`
+	DisableUserAutoLogin bool              `json:"disable_user_auto_login"`
+	NewAccountAutoLogin  string            `json:"new_account_auto_login,omitempty"`
+	WebListen            string            `json:"web_listen"`
+	TaskAliases          map[string]string `json:"task_aliases,omitempty"`
+	ReplyTemplates       map[string]string `json:"reply_templates,omitempty"`
 }
 
-func directory(v any) (Directory, error) {
-	m := Obj(v)
-	if Int(m["api_version"]) != 2 || Str(m["scope"]) != "framework" || Arr(m["accounts"]) == nil || Arr(m["protocols"]) == nil {
-		return Directory{}, errors.New("CONTEXT_SCHEMA")
-	}
-	d := Directory{Protocols: Arr(m["protocols"])}
-	for _, v := range Arr(m["accounts"]) {
-		r := Obj(v)
-		p := Obj(r["protocol"])
-		dev := Obj(r["device"])
-		kind := "other"
-		if Str(p["platform"]) == "Android" && strings.EqualFold(Str(p["type"]), "Pad") {
-			kind = "pad"
-		}
-		if strings.EqualFold(Str(p["type"]), "Linux") {
-			kind = "linux"
-		}
-		{
-			b := Bot{QQ: Int(r["self_id"]), PID: Int(p["id"]), Device: Int(dev["id"]), Status: Int(r["status"]), NT: Int(r["nt"]), Level: Int(r["level"]), Kind: kind, Raw: r}
-			if b.QQ < 10000 || b.PID < 0 || b.Device < 1 {
-				return d, errors.New("ACCOUNT_SCHEMA")
-			}
-			d.Bots = append(d.Bots, b)
-		}
-	}
-	return d, nil
-}
-func findBot(d Directory, qq int64, kind string) (*Bot, error) {
-	var found *Bot
-	for i := range d.Bots {
-		b := &d.Bots[i]
-		if b.QQ == qq && b.Kind == kind {
-			if found != nil {
-				return nil, errors.New("AMBIGUOUS_ACCOUNT")
-			}
-			found = b
-		}
-	}
-	return found, nil
-}
-func protocol(d Directory, kind string, wanted *int64) (int64, error) {
-	result := int64(-1)
-	for _, v := range d.Protocols {
-		p := Obj(v)
-		match := kind == "pad" && Str(p["platform"]) == "Android" && strings.EqualFold(Str(p["type"]), "Pad") || kind == "linux" && strings.EqualFold(Str(p["type"]), "Linux")
-		id := Int(p["id"])
-		if match && Bool(p["state"]) && id >= 0 && (wanted == nil || *wanted == id) {
-			if result >= 0 {
-				return -1, errors.New("AMBIGUOUS_PROTOCOL")
-			}
-			result = id
-		}
-	}
-	if result < 0 {
-		return -1, errors.New("PROTOCOL_UNAVAILABLE")
-	}
-	return result, nil
-}
 func selector(qq, pid int64) Object { return Object{"self_id": qq, "protocol_id": pid} }
 func stringsList(v any) []string {
 	out := []string{}
@@ -117,10 +55,14 @@ func includes(a []string, s string) bool {
 type Session struct {
 	Kind, Stage                        string
 	PID                                int64
+	NT                                 bool
+	Label                              string
 	Expires                            time.Time
 	Sign, Mobile, Area, QRToken, QRURL string
+	CaptchaUUID                        string
 	VerifyType                         int64
 	Methods                            Object
+	Options                            []LoginOption
 }
 type Engine struct {
 	API         API
@@ -130,15 +72,22 @@ type Engine struct {
 	users       map[int64]*sync.Mutex
 	flows       map[int64]*Session
 	last        map[int64]time.Time
+	running     map[int64]bool
 	provisionMu sync.Mutex
 	configGate  sync.RWMutex
+	// background runs long official calls (task runs, slider polling) off the message path.
+	background func(func())
+	pollEvery  time.Duration
+	// settle is how long to wait for the account status after a login reports next=done.
+	settle time.Duration
 }
 
 func NewEngine(api API, store *Store, c Config) *Engine {
 	if c.SessionMinutes < 1 || c.SessionMinutes > 30 {
 		c.SessionMinutes = 15
 	}
-	return &Engine{API: api, Store: store, Config: c, users: map[int64]*sync.Mutex{}, flows: map[int64]*Session{}, last: map[int64]time.Time{}}
+	return &Engine{API: api, Store: store, Config: c, users: map[int64]*sync.Mutex{}, flows: map[int64]*Session{}, last: map[int64]time.Time{}, running: map[int64]bool{},
+		background: func(f func()) { go f() }, pollEvery: 3 * time.Second, settle: time.Second}
 }
 func (e *Engine) acquire(qq int64) (func(), bool) {
 	e.mu.Lock()
@@ -180,16 +129,18 @@ func (e *Engine) dir() (Directory, error) {
 	}
 	return directory(v)
 }
+
+// bot is the configured robot: any online Android account (phone or pad, NT or WT).
 func (e *Engine) bot() (Bot, error) {
 	d, err := e.dir()
 	if err != nil {
 		return Bot{}, err
 	}
-	b, err := findConfiguredBot(d, e.Config.BotQQ, "pad", e.Config.BotProtocolID)
+	b, err := findConfiguredBot(d, e.Config.BotQQ, "android", e.Config.BotProtocolID)
 	if err != nil || b == nil {
 		return Bot{}, errors.New("BOT_NOT_FOUND")
 	}
-	if b.Status != 1 || b.NT != 1 || e.Config.BotProtocolID != nil && b.PID != *e.Config.BotProtocolID {
+	if b.Status != 1 {
 		return Bot{}, errors.New("BOT_UNAVAILABLE")
 	}
 	return *b, nil
@@ -244,20 +195,21 @@ func (e *Engine) Handle(event Object) {
 	if e.Config.BotProtocolID != nil && Int(event["protocol_id"]) != *e.Config.BotProtocolID {
 		return
 	}
-	d, err := e.dir()
-	if err != nil {
-		return
-	}
-	b, err := findConfiguredBot(d, e.Config.BotQQ, "pad", e.Config.BotProtocolID)
-	if err != nil || b == nil || b.PID != Int(event["protocol_id"]) {
-		return
-	}
+	// Ordinary chat never reaches the framework: only commands and replies to an open session.
 	text, ok := eventText(event)
 	if !ok {
 		return
 	}
 	command := strings.TrimSpace(text)
 	if !known(command) && e.flow(sender) == nil {
+		return
+	}
+	d, err := e.dir()
+	if err != nil {
+		return
+	}
+	b, err := findConfiguredBot(d, e.Config.BotQQ, "android", e.Config.BotProtocolID)
+	if err != nil || b == nil || b.PID != Int(event["protocol_id"]) {
 		return
 	}
 	msg := Obj(event["msg"])
@@ -295,7 +247,7 @@ func (e *Engine) handle(qq int64, command, raw string) error {
 	case "取消操作":
 		return e.cancel(qq)
 	case "开始登录":
-		return e.startPad(qq)
+		return e.startLogin(qq)
 	case "电脑登录":
 		return e.startLinux(qq)
 	case "立即补挂":
@@ -306,7 +258,7 @@ func (e *Engine) handle(qq int64, command, raw string) error {
 		return e.continueLogin(qq)
 	case "身份手机号":
 		f := e.flow(qq)
-		if f == nil || f.Kind != "pad" || f.Stage != "identity_backend" {
+		if f == nil || f.Kind != "android" || f.Stage != "identity_backend" {
 			return e.reply(qq, "identity_unavailable")
 		}
 		f.Stage = "identity_phone"
@@ -319,8 +271,14 @@ func (e *Engine) handle(qq int64, command, raw string) error {
 		return e.securityQR(qq)
 	case "已发送":
 		return e.checkSent(qq)
+	case "自动登录", "自动登录 开启", "自动登录 关闭", "自动登录 默认":
+		return e.autoLogin(qq, strings.TrimSpace(strings.TrimPrefix(command, "自动登录")))
 	}
-	if f := e.flow(qq); f != nil && f.Stage == "password" {
+	f := e.flow(qq)
+	if f != nil && f.Stage == "protocol" {
+		return e.chooseProtocol(qq, f, command)
+	}
+	if f != nil && f.Stage == "password" {
 		if len(raw) == 0 || len(raw) > 256 {
 			return e.reply(qq, "password_length")
 		}
@@ -330,16 +288,10 @@ func (e *Engine) handle(qq int64, command, raw string) error {
 		i := strings.LastIndex(command, " ")
 		return e.toggle(qq, command[:i], command[i+1:] == "开启")
 	}
-	f := e.flow(qq)
 	if f == nil {
 		return nil
 	}
 	switch f.Stage {
-	case "password":
-		if len(raw) == 0 || len(raw) > 256 {
-			return e.reply(qq, "password_length")
-		}
-		return e.password(qq, raw)
 	case "sms_code":
 		if len(command) < 4 || len(command) > 12 || strings.Trim(command, "0123456789") != "" {
 			return e.reply(qq, "sms_code_format")
@@ -365,208 +317,168 @@ func (e *Engine) handle(qq int64, command, raw string) error {
 		return e.reply(qq, "verify_pending")
 	}
 }
-func (e *Engine) requirePad(qq int64) (*Bot, error) {
+
+// userAccount is the sender's own Android account: online ones first, then the one last
+// logged in through the plugin, then the administrator's protocol order.
+func (e *Engine) userAccount(d Directory, qq int64) *Bot {
+	candidates := []Bot{}
+	for _, b := range d.Bots {
+		if b.QQ == qq && b.Kind == "android" {
+			candidates = append(candidates, b)
+		}
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+	rank := map[int64]int{}
+	for i, o := range loginOptions(e.Config, d) {
+		rank[o.ID] = i + 1
+	}
+	preferred, hasPreferred := e.Store.Snapshot().Preferred[strconv.FormatInt(qq, 10)]
+	order := func(b Bot) int {
+		if hasPreferred && b.PID == preferred {
+			return 0
+		}
+		if r := rank[b.PID]; r > 0 {
+			return r
+		}
+		return 1 << 20
+	}
+	sort.SliceStable(candidates, func(i, j int) bool {
+		a, b := candidates[i], candidates[j]
+		if (a.Status == 1) != (b.Status == 1) {
+			return a.Status == 1
+		}
+		if order(a) != order(b) {
+			return order(a) < order(b)
+		}
+		return a.PID < b.PID
+	})
+	return &candidates[0]
+}
+func (e *Engine) linuxAccount(d Directory, qq int64) *Bot {
+	b, err := findConfiguredBot(d, qq, "linux", e.Config.LinuxProtocolID)
+	if err != nil {
+		return nil
+	}
+	return b
+}
+func (e *Engine) prefer(qq, pid int64) error {
+	return e.Store.Update(func(s *State) error { s.Preferred[strconv.FormatInt(qq, 10)] = pid; return nil })
+}
+func (e *Engine) requireAccount(qq int64) (*Bot, error) {
 	d, err := e.dir()
 	if err != nil {
 		return nil, err
 	}
-	b, err := findConfiguredBot(d, qq, "pad", e.Config.PadProtocolID)
-	if err != nil {
-		return nil, err
-	}
+	b := e.userAccount(d, qq)
 	if b == nil || b.Status != 1 {
 		_ = e.reply(qq, "pad_required")
 		return nil, errors.New("LOGIN_REQUIRED")
 	}
-	if b.NT != 1 {
-		return nil, errors.New("NT_REQUIRED")
-	}
 	return b, nil
 }
-func (e *Engine) ensureAccount(qq int64, kind, password string) (*Bot, error) {
+
+var errStateChanged = errors.New("ACCOUNT_STATE_CHANGED")
+
+type slotBusyError struct{ label string }
+
+func (s *slotBusyError) Error() string { return "SLOT_BUSY" }
+
+// provision makes sure qq has an instance on protocol pid with the given password and mode.
+// Mengka 3.4.2+ owns device fingerprints: add_account/update_account take no device ID,
+// and a repeated add_account for an existing QQ+protocol is rejected instead of duplicated.
+func (e *Engine) provision(qq, pid int64, password string, nt bool) (*Bot, error) {
 	e.provisionMu.Lock()
 	defer e.provisionMu.Unlock()
 	d, err := e.dir()
 	if err != nil {
 		return nil, err
 	}
-	wanted := e.Config.PadProtocolID
-	if kind == "linux" {
-		wanted = e.Config.LinuxProtocolID
+	target, ok := d.protocolByID(pid)
+	if !ok || !target.Enabled || target.Kind() == "other" {
+		return nil, errors.New("PROTOCOL_UNAVAILABLE")
 	}
-	pid, err := protocol(d, kind, wanted)
-	if err != nil {
+	kind := target.Kind()
+	mode := int64(0)
+	if nt {
+		mode = 1
+	}
+	update := func(from int64) error {
+		p := selector(qq, from)
+		p["new_protocol_id"] = pid
+		p["password"] = password
+		p["nt"] = mode
+		_, err := Call(e.API, "update_account", p)
+		return err
+	}
+	if b, err := findConfiguredBot(d, qq, kind, &pid); err != nil {
 		return nil, err
-	}
-	b, err := findConfiguredBot(d, qq, kind, &pid)
-	if err != nil {
-		return nil, err
-	}
-	owner := key(qq, pid)
-	st := e.Store.Snapshot()
-	if b != nil {
-		if b.PID != pid || b.NT != 1 {
-			return nil, errors.New("ACCOUNT_CONFIGURATION_CONFLICT")
+	} else if b != nil {
+		if b.Status != 0 {
+			return nil, errStateChanged
 		}
-		for _, other := range d.Bots {
-			if other.Device == b.Device && (other.QQ != qq || other.PID != pid) {
-				return nil, errors.New("SHARED_DEVICE_CONFLICT")
-			}
-		}
-		if claim := st.Profiles[strconv.FormatInt(b.Device, 10)]; claim != "" && claim != owner {
-			return nil, errors.New("DEVICE_OWNER_CONFLICT")
-		}
-		if err = e.Store.Update(func(s *State) error {
-			s.Profiles[strconv.FormatInt(b.Device, 10)] = owner
-			if i, ok := s.Intents[owner]; ok && (i.Device == b.Device || i.Phase == "device_creating") {
-				delete(s.Intents, owner)
-				if kind == "pad" {
-					s.Initialized[owner] = true
-				}
-			}
-			return nil
-		}); err != nil {
+		if err = update(pid); err != nil {
 			return nil, err
 		}
 		return b, nil
 	}
-	if i, ok := st.Intents[owner]; ok && i.Phase == "device_creating" {
-		return nil, &RemoteError{Code: "DEVICE_CREATE_RESULT_UNKNOWN", Uncertain: true}
-	}
-	if i, ok := st.Intents[owner]; ok && i.Phase == "sending" {
-		return nil, &RemoteError{Code: "CREATE_RESULT_UNKNOWN", Uncertain: true}
-	}
-	v, err := Call(e.API, "get_device_profile_list", Object{})
-	if err != nil {
-		return nil, err
-	}
-	profiles := Arr(v)
-	if profiles == nil {
-		return nil, errors.New("DEVICE_SCHEMA")
-	}
-	seenProfiles := map[int64]bool{}
-	for _, p := range profiles {
-		id := Int(Obj(p)["id"])
-		if id < 1 || seenProfiles[id] {
-			return nil, errors.New("DEVICE_SCHEMA")
-		}
-		seenProfiles[id] = true
-	}
-	id := int64(-1)
-	occupied := map[int64]bool{}
+	// Mengka 3.5.5 keeps one instance per QQ on each endpoint: switch the existing one.
 	for _, b := range d.Bots {
-		occupied[b.Device] = true
-	}
-	for _, p := range profiles {
-		n := Int(Obj(p)["id"])
-		claim := st.Profiles[strconv.FormatInt(n, 10)]
-		if claim == owner && !occupied[n] {
-			if id >= 0 {
-				return nil, errors.New("MULTIPLE_OWNED_DEVICES")
-			}
-			id = n
+		if b.QQ != qq || b.PID == pid || b.Protocol.Slot() != target.Slot() {
+			continue
 		}
-	}
-	if id < 0 {
-		for _, p := range profiles {
-			n := Int(Obj(p)["id"])
-			if n > id && !occupied[n] && st.Profiles[strconv.FormatInt(n, 10)] == "" {
-				id = n
-			}
+		if b.Status != 0 {
+			return nil, &slotBusyError{label: accountLabel(e.Config, &b)}
 		}
-	}
-	if id < 1 {
-		// Persist before a non-idempotent request; a lost reply must never grow the pool on retry.
-		if err = e.Store.Update(func(s *State) error {
-			s.Intents[owner] = Intent{QQ: qq, PID: pid, Phase: "device_creating", At: time.Now().Unix()}
-			return nil
-		}); err != nil {
+		if err = update(b.PID); err != nil {
 			return nil, err
 		}
-		created, createErr := Call(e.API, "create_device_profile", Object{})
-		if createErr != nil {
-			if uncertain(createErr) {
-				return nil, &RemoteError{Code: "DEVICE_CREATE_RESULT_UNKNOWN", Uncertain: true}
-			}
-			if err = e.Store.Update(func(s *State) error { delete(s.Intents, owner); return nil }); err != nil {
-				return nil, err
-			}
-			return nil, createErr
-		}
-		id = Int(Obj(created)["id"])
-		if id < 1 {
-			return nil, &RemoteError{Code: "DEVICE_CREATE_RESULT_UNKNOWN", Uncertain: true}
-		}
-		// Reserve the returned ID immediately, even if the following refresh fails.
-		if occupied[id] || st.Profiles[strconv.FormatInt(id, 10)] != "" {
-			return nil, errors.New("DEVICE_OWNER_CONFLICT")
-		}
-		if err = e.Store.Update(func(s *State) error {
-			s.Profiles[strconv.FormatInt(id, 10)] = owner
-			s.Intents[owner] = Intent{QQ: qq, PID: pid, Device: id, Phase: "reserved", At: time.Now().Unix()}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
-	}
-	// Other tools can mutate the framework while we allocate. Recheck all visible instances.
-	freshDevices, readErr := e.dir()
-	if readErr != nil {
-		return nil, readErr
-	}
-	for _, other := range freshDevices.Bots {
-		if other.Device == id {
-			return nil, errors.New("DEVICE_OWNER_CONFLICT")
-		}
-		if other.QQ == qq && other.PID == pid {
-			return nil, &RemoteError{Code: "CREATE_RESULT_UNKNOWN", Uncertain: true}
-		}
-	}
-	if err = e.Store.Update(func(s *State) error {
-		s.Profiles[strconv.FormatInt(id, 10)] = owner
-		s.Intents[owner] = Intent{QQ: qq, PID: pid, Device: id, Phase: "sending", At: time.Now().Unix()}
-		return nil
-	}); err != nil {
-		return nil, err
+		return e.refetch(qq, kind, pid, nil)
 	}
 	p := selector(qq, pid)
 	p["password"] = password
-	p["device_profile_id"] = id
-	p["nt"] = 1
-	_, err = Call(e.API, "add_account", p)
-	if err != nil {
-		if !uncertain(err) {
-			// A definitive rejection may be retried after fixing permissions; retain the device claim.
-			if saveErr := e.Store.Update(func(s *State) error { delete(s.Intents, owner); return nil }); saveErr != nil {
-				return nil, saveErr
-			}
-		}
-		return nil, err
+	p["nt"] = mode
+	_, addErr := Call(e.API, "add_account", p)
+	if addErr != nil && !uncertain(addErr) {
+		return nil, addErr
 	}
-	fresh, err := e.dir()
+	b, err := e.refetch(qq, kind, pid, addErr)
 	if err != nil {
 		return nil, err
 	}
-	b, err = findConfiguredBot(fresh, qq, kind, &pid)
-	if err != nil || b == nil || b.Device != id || b.PID != pid {
-		return nil, &RemoteError{Code: "CREATE_RESULT_UNKNOWN", Uncertain: true}
-	}
-	for _, other := range fresh.Bots {
-		if other.Device == id && (other.QQ != qq || other.PID != pid) {
-			return nil, errors.New("DEVICE_OWNER_CONFLICT")
+	if kind == "android" {
+		if err = e.Store.Update(func(s *State) error { s.Initialized[key(qq, pid)] = true; return nil }); err != nil {
+			return nil, err
 		}
 	}
-	if err = e.Store.Update(func(s *State) error {
-		delete(s.Intents, owner)
-		if kind == "pad" {
-			s.Initialized[owner] = true
-		}
-		return nil
-	}); err != nil {
-		return nil, err
-	}
+	e.applyNewAccountAutoLogin(b)
 	return b, nil
 }
+func (e *Engine) refetch(qq int64, kind string, pid int64, cause error) (*Bot, error) {
+	d, err := e.dir()
+	if err == nil {
+		var b *Bot
+		if b, err = findConfiguredBot(d, qq, kind, &pid); err == nil && b != nil {
+			return b, nil
+		}
+	}
+	if cause != nil {
+		return nil, cause
+	}
+	return nil, &RemoteError{Code: "CREATE_RESULT_UNKNOWN", Uncertain: true}
+}
+func (e *Engine) applyNewAccountAutoLogin(b *Bot) {
+	mode := e.Config.NewAccountAutoLogin
+	if mode == "" {
+		return
+	}
+	p := selector(b.QQ, b.PID)
+	p["mode"] = mode
+	// Best effort: the account itself is usable even if the framework refuses this setting.
+	_, _ = Call(e.API, "set_account_auto_login", p)
+}
+
 func taskSettings(v any) (Object, []string, []string, error) {
 	m := Obj(v)
 	settings := Obj(m["settings"])
@@ -617,7 +529,7 @@ func (e *Engine) initialize(qq, pid int64) error {
 	return e.Store.Update(func(st *State) error { delete(st.Initialized, owner); return nil })
 }
 func (e *Engine) showProjects(qq int64) error {
-	b, err := e.requirePad(qq)
+	b, err := e.requireAccount(qq)
 	if err != nil {
 		return err
 	}
@@ -644,7 +556,7 @@ func (e *Engine) showProjects(qq int64) error {
 	return e.reply(qq, "project_list", "项目列表", strings.Join(rows, "\n"), "项目示例", example)
 }
 func (e *Engine) toggle(qq int64, label string, on bool) error {
-	b, err := e.requirePad(qq)
+	b, err := e.requireAccount(qq)
 	if err != nil {
 		return err
 	}
@@ -720,8 +632,14 @@ func canRepairTask(rows []Object, today string) bool {
 	}
 	return incomplete
 }
+
+const pcOnlineTask = "电脑QQ在线"
+
+// repair submits selected, supported and still-incomplete tasks through the official
+// level_task_management run. For the PC-online task Mengka itself matches the user's Linux
+// instance, or creates one from the Android account and tries password-free login.
 func (e *Engine) repair(qq int64) error {
-	b, err := e.requirePad(qq)
+	b, err := e.requireAccount(qq)
 	if err != nil {
 		return err
 	}
@@ -734,6 +652,12 @@ func (e *Engine) repair(qq int64) error {
 	}
 	if len(selected) == 0 {
 		return e.reply(qq, "repair_none_selected")
+	}
+	e.mu.Lock()
+	busy := e.running[qq]
+	e.mu.Unlock()
+	if busy {
+		return e.reply(qq, "repair_running")
 	}
 	p := selector(qq, b.PID)
 	p["operation"] = "panel"
@@ -753,49 +677,165 @@ func (e *Engine) repair(qq int64) error {
 	supported := stringsList(state["supported_tasks"])
 	today := time.Now().In(time.FixedZone("Asia/Shanghai", 8*60*60)).Format(time.DateOnly)
 	batch := []string{}
-	pc := false
 	for _, s := range selected {
-		if s == "电脑QQ在线" {
-			pc = true
-			continue
+		if includes(supported, s) && canRepairTask(tasks[s], today) {
+			batch = append(batch, s)
 		}
-		if !includes(supported, s) || !canRepairTask(tasks[s], today) {
-			continue
-		}
-		batch = append(batch, s)
 	}
 	sort.Strings(batch)
 	if len(batch) > 100 {
 		return errors.New("TASK_BATCH_LIMIT")
 	}
-	hint := ""
-	if pc {
-		hint = e.replyText("repair_pc_hint")
-	}
 	if len(batch) == 0 {
-		return e.reply(qq, "repair_empty", "电脑上线提示", hint)
+		return e.reply(qq, "repair_empty", "电脑上线提示", "")
 	}
 	now := time.Now().Unix()
 	if now-e.Store.Snapshot().LastBatch[strconv.FormatInt(qq, 10)] < 30 {
 		return e.reply(qq, "repair_cooldown")
 	}
+	e.mu.Lock()
+	if e.running[qq] {
+		e.mu.Unlock()
+		return e.reply(qq, "repair_running")
+	}
+	e.running[qq] = true
+	e.mu.Unlock()
+	started := false
+	defer func() {
+		if !started {
+			e.mu.Lock()
+			delete(e.running, qq)
+			e.mu.Unlock()
+		}
+	}()
 	if err = e.Store.Update(func(s *State) error { s.LastBatch[strconv.FormatInt(qq, 10)] = now; return nil }); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err = e.API.Submit(ctx, "execute_level_tasks", Object{"self_id": qq, "protocol_id": b.PID, "tasks": batch}); err != nil {
-		return err
+	run := selector(qq, b.PID)
+	run["operation"] = "run"
+	run["tasks"] = batch
+	if includes(batch, pcOnlineTask) {
+		if d, err := e.dir(); err == nil {
+			if linux := e.linuxAccount(d, qq); linux != nil {
+				run["pc_protocol_id"] = linux.PID
+			}
+		}
 	}
 	labels := make([]string, 0, len(batch))
 	for _, name := range batch {
 		labels = append(labels, e.taskLabel(name, supported))
 	}
-	if hint != "" {
-		hint = "\n" + hint
+	if err = e.reply(qq, "repair_submitted", "提交数量", strconv.Itoa(len(batch)),
+		"补挂项目", strings.Join(labels, "\n"), "电脑上线提示", ""); err != nil {
+		return err
 	}
-	return e.reply(qq, "repair_submitted", "提交数量", strconv.Itoa(len(batch)),
-		"补挂项目", strings.Join(labels, "\n"), "电脑上线提示", hint)
+	started = true
+	e.background(func() { e.runBatch(qq, run, batch, supported) })
+	return nil
+}
+
+// runBatch waits for the official run (up to 15 minutes) and reports what Mengka confirmed.
+func (e *Engine) runBatch(qq int64, run Object, batch, supported []string) {
+	defer func() { e.mu.Lock(); delete(e.running, qq); e.mu.Unlock() }()
+	v, err := CallTimeout(e.API, "level_task_management", run, 16*time.Minute)
+	e.configGate.RLock()
+	defer e.configGate.RUnlock()
+	if err != nil {
+		if uncertain(err) {
+			_ = e.reply(qq, "repair_result_unknown")
+		} else {
+			_ = e.replyError(qq, err)
+		}
+		return
+	}
+	results := map[string]Object{}
+	for _, r := range Arr(Obj(v)["results"]) {
+		if row := Obj(r); Str(row["task"]) != "" {
+			results[Str(row["task"])] = row
+		}
+	}
+	if len(results) == 0 {
+		_ = e.reply(qq, "repair_result_unknown")
+		return
+	}
+	rows := make([]string, 0, len(batch))
+	pcHint := ""
+	for _, name := range batch {
+		row, ok := results[name]
+		outcome := "repair_result_missing"
+		switch {
+		case ok && Str(row["status"]) == "confirmed":
+			outcome = "repair_result_confirmed"
+		case ok && Bool(row["success"]):
+			outcome = "repair_result_pending"
+		case ok:
+			outcome = "repair_result_failed"
+		}
+		text := e.replyText(outcome)
+		if reason := shortText(Str(row["error"])); outcome == "repair_result_failed" && reason != "" {
+			text += "（" + reason + "）"
+		}
+		if name == pcOnlineTask && outcome != "repair_result_confirmed" {
+			pcHint = "\n" + e.replyText("repair_pc_hint")
+		}
+		rows = append(rows, e.replyText("repair_result_row", "项目名称", e.taskLabel(name, supported), "项目结果", text))
+	}
+	_ = e.reply(qq, "repair_result", "结果列表", strings.Join(rows, "\n"), "电脑上线提示", pcHint)
+}
+
+// autoLogin lets a user read or change Mengka's per-account auto-login for their own accounts.
+func (e *Engine) autoLogin(qq int64, arg string) error {
+	if e.Config.DisableUserAutoLogin {
+		return e.reply(qq, "autologin_disabled")
+	}
+	d, err := e.dir()
+	if err != nil {
+		return err
+	}
+	accounts := []*Bot{}
+	if b := e.userAccount(d, qq); b != nil {
+		accounts = append(accounts, b)
+	}
+	if b := e.linuxAccount(d, qq); b != nil {
+		accounts = append(accounts, b)
+	}
+	if len(accounts) == 0 {
+		return e.reply(qq, "pad_required")
+	}
+	action, mode := "get_account_auto_login", ""
+	switch arg {
+	case "开启":
+		action, mode = "set_account_auto_login", "on"
+	case "关闭":
+		action, mode = "set_account_auto_login", "off"
+	case "默认":
+		action, mode = "set_account_auto_login", "inherit"
+	}
+	rows := []string{}
+	for _, b := range accounts {
+		p := selector(b.QQ, b.PID)
+		if mode != "" {
+			p["mode"] = mode
+		}
+		v, err := Call(e.API, action, p)
+		if err != nil {
+			return err
+		}
+		r := Obj(v)
+		current := Str(r["mode"])
+		if current != "on" && current != "off" {
+			current = "inherit"
+		}
+		state := e.replyText("autologin_mode_" + current)
+		if effective, ok := r["effective"].(bool); ok && !effective && Bool(r["enable"]) {
+			state += e.replyText("autologin_not_effective")
+		}
+		rows = append(rows, e.replyText("autologin_row", "账号类型", accountLabel(e.Config, b), "自动登录状态", state))
+	}
+	if mode == "" {
+		return e.reply(qq, "autologin_status", "自动登录列表", strings.Join(rows, "\n"))
+	}
+	return e.reply(qq, "autologin_set", "自动登录状态", e.replyText("autologin_mode_"+mode), "自动登录列表", strings.Join(rows, "\n"))
 }
 
 // Expire ephemeral verification material even when a user never sends another message.

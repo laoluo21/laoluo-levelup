@@ -27,6 +27,8 @@ type State struct {
 	Seen        map[string]int64  `json:"seen"`
 	LastBatch   map[string]int64  `json:"last_batch"`
 	Initialized map[string]bool   `json:"initialized"`
+	// Preferred remembers which Android protocol each user last logged in with (v0.4.0+).
+	Preferred map[string]int64 `json:"preferred"`
 }
 type Store struct {
 	mu    sync.Mutex
@@ -36,7 +38,7 @@ type Store struct {
 }
 
 func newState() State {
-	return State{Profiles: map[string]string{}, Intents: map[string]Intent{}, Seen: map[string]int64{}, LastBatch: map[string]int64{}, Initialized: map[string]bool{}}
+	return State{Profiles: map[string]string{}, Intents: map[string]Intent{}, Seen: map[string]int64{}, LastBatch: map[string]int64{}, Initialized: map[string]bool{}, Preferred: map[string]int64{}}
 }
 func OpenStore(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -92,6 +94,19 @@ func OpenStore(dir string) (*Store, error) {
 	}
 	if s.state.Profiles == nil || s.state.Intents == nil || s.state.Seen == nil || s.state.LastBatch == nil || s.state.Initialized == nil {
 		return nil, errors.New("STATE_SCHEMA")
+	}
+	if s.state.Preferred == nil {
+		s.state.Preferred = map[string]int64{}
+	}
+	// v0.3.x kept device-fingerprint claims and pending device creations. Mengka 3.4.2+ manages
+	// devices itself, so those records are obsolete and would otherwise block new logins.
+	if len(s.state.Profiles) > 0 || len(s.state.Intents) > 0 {
+		if err = s.Update(func(st *State) error {
+			st.Profiles, st.Intents = map[string]string{}, map[string]Intent{}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
 	}
 	return s, nil
 }
@@ -173,8 +188,15 @@ func (s *Store) Admit(eventKey string) bool {
 		if _, ok := st.Seen[hash]; ok {
 			return nil
 		}
-		if len(st.Seen) >= 20000 {
-			return errors.New("EVENT_CAPACITY")
+		// At capacity, forget the oldest entry instead of refusing every new message.
+		for len(st.Seen) >= 20000 {
+			oldest, at := "", int64(1<<62)
+			for k, t := range st.Seen {
+				if t < at || t == at && k < oldest {
+					oldest, at = k, t
+				}
+			}
+			delete(st.Seen, oldest)
 		}
 		st.Seen[hash] = at
 		accepted = true

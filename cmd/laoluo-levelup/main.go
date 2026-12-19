@@ -87,7 +87,7 @@ func main() {
 	}
 	store, err := levelup.OpenStore(dataDir)
 	if err != nil {
-		log.Fatal("插件状态无法解密或写入，已停止。请恢复原data备份，不要删除状态后继续分配设备。")
+		log.Fatal("插件状态无法解密或写入，已停止。请恢复原data备份，不要删除state.enc或state.key。")
 	}
 	ipc := levelup.NewIPC(os.Stdout)
 	ipc.InstanceID = managed.InstanceID
@@ -145,7 +145,7 @@ func main() {
 			}
 		}()
 	}
-	log.Print("laoluo-levelup已就绪，仅处理配置的Pad机器人好友私聊；不记录消息正文、密码或验证码。")
+	log.Print("laoluo-levelup已就绪，仅处理配置的机器人好友私聊；不记录消息正文、密码或验证码。")
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
 	for {

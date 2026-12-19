@@ -3,8 +3,12 @@ package levelup
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"reflect"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 func ValidateConfig(c Config, allowUnset bool) error {
@@ -25,22 +29,52 @@ func ValidateConfig(c Config, allowUnset bool) error {
 			return errors.New("后台入口须为不含密码、访问码或查询参数的HTTPS地址")
 		}
 	}
+	switch c.NewAccountAutoLogin {
+	case "", "on", "off", "inherit":
+	default:
+		return errors.New("新账号自动登录只能是：不修改、开启、关闭或跟随框架默认")
+	}
+	if len(c.LoginProtocols) > 32 {
+		return errors.New("最多开放 32 个登录协议")
+	}
+	seen := map[int64]bool{}
+	for _, lp := range c.LoginProtocols {
+		if lp.ID < 0 || seen[lp.ID] {
+			return errors.New("开放的登录协议ID须为不重复的非负整数")
+		}
+		seen[lp.ID] = true
+		if lp.Mode != "nt" && lp.Mode != "wt" {
+			return errors.New("登录方式只能是 NT 或 WT")
+		}
+		if lp.Name != strings.TrimSpace(lp.Name) || utf8.RuneCountInString(lp.Name) > 24 || strings.IndexFunc(lp.Name, unicode.IsControl) >= 0 {
+			return errors.New("协议显示名称最多 24 字，且不能包含换行或首尾空格")
+		}
+	}
 	if err := validateTaskAliases(c.TaskAliases); err != nil {
 		return err
 	}
 	return validateReplyTemplates(c.ReplyTemplates)
 }
-func findConfiguredBot(d Directory, qq int64, kind string, pid *int64) (*Bot, error) {
-	if pid == nil {
-		return findBot(d, qq, kind)
-	}
-	for i := range d.Bots {
-		b := &d.Bots[i]
-		if b.QQ == qq && b.Kind == kind && b.PID == *pid {
-			return b, nil
+
+// validateLoginProtocols checks the administrator's choices against the live catalog.
+func validateLoginProtocols(c Config, d Directory) error {
+	for _, lp := range c.LoginProtocols {
+		p, ok := d.protocolByID(lp.ID)
+		if !ok || !p.Enabled || !p.Android() {
+			return fmt.Errorf("协议ID %d 不是框架中已启用的 Android 协议", lp.ID)
+		}
+		if lp.Mode == "nt" && !p.NTAllowed() {
+			return fmt.Errorf("%s 仅支持 WT 登录", p.Label())
 		}
 	}
-	return nil, nil
+	return nil
+}
+func copyReplies(m map[string]string) map[string]string {
+	out := make(map[string]string, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
 }
 func (e *Engine) CurrentConfig() Config {
 	e.configGate.RLock()
@@ -65,7 +99,18 @@ func (e *Engine) SaveConfig(path string, c Config) error {
 	if c.ReplyTemplates == nil {
 		c.ReplyTemplates = old.ReplyTemplates
 	}
-	changed := old.BotQQ != c.BotQQ || !reflect.DeepEqual(old.BotProtocolID, c.BotProtocolID) || !reflect.DeepEqual(old.PadProtocolID, c.PadProtocolID) || !reflect.DeepEqual(old.LinuxProtocolID, c.LinuxProtocolID)
+	if c.LoginProtocols == nil && c.PadProtocolID == nil {
+		// Older admin pages do not send login_protocols.
+		c.LoginProtocols = old.LoginProtocols
+	}
+	for id := range c.ReplyTemplates {
+		if retiredReplies[id] {
+			c.ReplyTemplates = copyReplies(c.ReplyTemplates)
+			delete(c.ReplyTemplates, id)
+		}
+	}
+	// Changing who answers or which instance a session points at must wait for open sessions.
+	changed := old.BotQQ != c.BotQQ || !reflect.DeepEqual(old.BotProtocolID, c.BotProtocolID) || !reflect.DeepEqual(old.LinuxProtocolID, c.LinuxProtocolID)
 	if changed {
 		e.Sweep()
 		e.mu.Lock()
@@ -80,12 +125,15 @@ func (e *Engine) SaveConfig(path string, c Config) error {
 		if err != nil {
 			return errors.New("暂时无法查询框架，请等待IPC连接恢复后保存")
 		}
-		b, err := findConfiguredBot(d, c.BotQQ, "pad", c.BotProtocolID)
-		if err != nil || b == nil || b.Status != 1 || b.NT != 1 {
-			return errors.New("机器人必须是当前框架中已在线、唯一明确的NT Pad实例")
+		// A new robot must be online. Keeping the current one never blocks other settings,
+		// so templates and protocols can still be edited while the robot is offline.
+		robotChanged := old.BotQQ != c.BotQQ || !reflect.DeepEqual(old.BotProtocolID, c.BotProtocolID)
+		b, err := findConfiguredBot(d, c.BotQQ, "android", c.BotProtocolID)
+		if robotChanged && (err != nil || b == nil || b.Status != 1) {
+			return errors.New("机器人必须是当前框架中已在线、唯一明确的 Android 实例；同号有多个协议时请选择机器人协议")
 		}
-		if _, err = protocol(d, "pad", c.PadProtocolID); err != nil {
-			return errors.New("请选择唯一启用的Pad协议，不能使用Phone")
+		if err = validateLoginProtocols(c, d); err != nil {
+			return err
 		}
 		if _, err = protocol(d, "linux", c.LinuxProtocolID); err != nil {
 			return errors.New("请选择唯一启用的Linux协议")

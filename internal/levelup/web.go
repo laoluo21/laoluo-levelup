@@ -413,7 +413,7 @@ func (a *AdminWeb) projectCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if input.QQ < 10000 || input.PID == nil || *input.PID < 0 {
-		a.fail(w, 400, "请选择一个在线的 NT Pad 账号")
+		a.fail(w, 400, "请选择一个在线的 Android QQ 账号")
 		return
 	}
 	a.mu.Lock()
@@ -428,9 +428,9 @@ func (a *AdminWeb) projectCatalog(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, 502, "暂时无法查询框架账号，可先手动添加项目映射")
 		return
 	}
-	b, err := findConfiguredBot(d, input.QQ, "pad", input.PID)
-	if err != nil || b == nil || b.Status != 1 || b.NT != 1 {
-		a.fail(w, 400, "请选择一个在线的 NT Pad 账号")
+	b, err := findConfiguredBot(d, input.QQ, "android", input.PID)
+	if err != nil || b == nil || b.Status != 1 {
+		a.fail(w, 400, "请选择一个在线的 Android QQ 账号")
 		return
 	}
 	_, names, _, err := a.Engine.settings(b.QQ, b.PID)
@@ -469,27 +469,34 @@ func (a *AdminWeb) status() Object {
 	}
 	bots := []Object{}
 	for _, b := range d.Bots {
-		if b.Kind == "pad" && b.NT == 1 {
-			bots = append(bots, Object{"qq": b.QQ, "protocol_id": b.PID, "online": b.Status == 1})
+		if b.Kind == "android" {
+			bots = append(bots, Object{"qq": b.QQ, "protocol_id": b.PID, "online": b.Status == 1, "label": b.Protocol.Label(), "mode": modeName(b.NT == 1),
+				"nickname": shortText(Str(b.Raw["nickname"]))})
 		}
 	}
 	protocols := []Object{}
-	for _, v := range d.Protocols {
-		p := Obj(v)
-		if Bool(p["state"]) {
-			typ := strings.ToLower(Str(p["type"]))
-			if typ == "pad" || typ == "linux" {
-				protocols = append(protocols, Object{"id": Int(p["id"]), "type": typ, "version": Str(p["version"])})
-			}
+	for _, p := range d.Protocols {
+		if p.Enabled && (p.Android() || p.Linux()) {
+			protocols = append(protocols, Object{"id": p.ID, "kind": p.Kind(), "type": strings.ToLower(p.Type), "version": p.Version,
+				"label": p.Label(), "nt": p.NTAllowed(), "wt": p.WTAllowed(), "default_mode": p.DefaultMode(), "pad": p.Pad()})
 		}
 	}
-	meta := Object{"bots": bots, "protocols": protocols, "account_count": len(d.Bots), "bot_state": "unconfigured"}
+	// What users can pick right now, so the page can show the legacy defaults of older configs.
+	options := []Object{}
+	for _, o := range loginOptions(c, d) {
+		mode := "wt"
+		if o.NT {
+			mode = "nt"
+		}
+		options = append(options, Object{"id": o.ID, "mode": mode, "label": o.Label})
+	}
+	meta := Object{"bots": bots, "protocols": protocols, "login_options": options, "account_count": len(d.Bots), "bot_state": "unconfigured"}
 	if c.BotQQ != 0 {
-		b, err := findConfiguredBot(d, c.BotQQ, "pad", c.BotProtocolID)
+		b, err := findConfiguredBot(d, c.BotQQ, "android", c.BotProtocolID)
 		state := "missing"
 		if err == nil && b != nil {
 			state = "offline"
-			if b.Status == 1 && b.NT == 1 {
+			if b.Status == 1 {
 				state = "online"
 			}
 		}

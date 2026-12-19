@@ -9,16 +9,28 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 )
 
 type Object = map[string]any
 
-const Version = "0.3.6"
+const Version = "0.4.0"
 
-var Actions = []string{"get_account_management_context", "get_device_profile_list", "create_device_profile", "send_friend_msg", "upload_friend_image", "file_transfer", "add_account", "update_account", "offline_account", "login_account", "query_login_qr", "scan_qr", "auth_qr", "get_security_verify_methods", "get_security_verify_qr", "query_security_verify_qr", "get_sms", "check_sms", "submit_identity_phone", "confirm_identity_sms", "level_task_management", "execute_level_tasks"}
+// Actions is the complete permission list declared in mengka-plugin.json. Keep it minimal:
+// the framework rejects manifests that declare removed or unknown actions.
+var Actions = []string{
+	"get_account_management_context", "send_friend_msg", "upload_friend_image", "file_transfer",
+	"add_account", "update_account", "offline_account", "login_account", "query_login_qr", "scan_qr", "auth_qr",
+	"get_security_verify_methods", "get_security_verify_qr", "query_security_verify_qr", "get_sms", "check_sms",
+	"submit_identity_phone", "confirm_identity_sms",
+	"register_captcha", "captcha_heartbeat", "ntlogin_submit_slider", "wtlogin_submit_slider",
+	"wtlogin_get_security_verify_methods", "wtlogin_get_sms", "wtlogin_check_sms",
+	"get_account_auto_login", "set_account_auto_login", "level_task_management",
+}
 var allowed = func() map[string]bool {
 	m := map[string]bool{}
 	for _, s := range Actions {
@@ -29,7 +41,6 @@ var allowed = func() map[string]bool {
 
 type API interface {
 	Call(context.Context, string, Object) (any, error)
-	Submit(context.Context, string, Object) error
 }
 type RemoteError struct {
 	Code          string
@@ -37,6 +48,8 @@ type RemoteError struct {
 	RequiredLevel int64
 	CurrentLevel  int64
 	Uncertain     bool
+	// Message is the framework's human-readable explanation (action_result.error).
+	Message string
 }
 
 func (e *RemoteError) Error() string { return e.Code }
@@ -49,11 +62,10 @@ func Friendly(err error) string {
 func errorReply(err error) (string, []string) {
 	var e *RemoteError
 	if errors.As(err, &e) {
+		note := []string{"框架说明", frameworkNote(e.Message)}
 		switch e.Code {
-		case "DEVICE_CREATE_RESULT_UNKNOWN":
-			return "error_device_pending", nil
 		case "TIER_CAPABILITY_FORBIDDEN":
-			return "error_tier", nil
+			return "error_tier", note
 		case "QQ_LEVEL_TOO_LOW":
 			if e.RequiredLevel > 0 && e.CurrentLevel >= 0 {
 				return "error_level", []string{
@@ -68,15 +80,37 @@ func errorReply(err error) (string, []string) {
 			return "error_offline", nil
 		case "AUTHORIZATION_UNAVAILABLE":
 			return "error_auth", nil
+		case "API_REMOVED":
+			return "error_removed", nil
+		}
+		if e.Status == "removed" {
+			return "error_removed", nil
 		}
 		if e.Status == "restricted" || e.Code == "restricted" {
-			return "error_restricted", nil
+			return "error_restricted", note
 		}
 		if e.Uncertain {
 			return "error_uncertain", nil
 		}
+		return "error_generic", note
 	}
 	return "error_generic", nil
+}
+
+// frameworkNote turns the framework's own error text into one short, single-line sentence.
+// Only the documented human-readable `error` field is used; codes and raw payloads are never shown.
+func frameworkNote(message string) string {
+	if message = shortText(message); message != "" {
+		return "框架提示：" + strings.TrimRight(message, "。.") + "。"
+	}
+	return ""
+}
+func shortText(message string) string {
+	message = strings.Join(strings.FieldsFunc(message, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+	if runes := []rune(message); len(runes) > 120 {
+		message = string(runes[:120]) + "…"
+	}
+	return message
 }
 func Obj(v any) Object { m, _ := v.(map[string]any); return m }
 func Arr(v any) []any  { a, _ := v.([]any); return a }
@@ -185,6 +219,7 @@ func (p *IPC) Read(r io.Reader) error {
 					Status:        Str(m["status"]),
 					RequiredLevel: Int(m["requiredLevel"]),
 					CurrentLevel:  Int(m["currentLevel"]),
+					Message:       Str(m["error"]),
 				}
 			}
 			ch <- r
@@ -214,23 +249,11 @@ func (p *IPC) Call(ctx context.Context, action string, params Object) (any, erro
 		return nil, &RemoteError{Code: "IPC_CLOSED", Uncertain: true}
 	}
 }
-func (p *IPC) Submit(ctx context.Context, action string, params Object) error {
-	if action != "execute_level_tasks" {
-		return errors.New("SUBMIT_ONLY_TASK_BATCH")
-	}
-	// No reply ID: the public protocol explicitly permits fire-and-forget actions.
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	default:
-	}
-	if err := p.write(Object{"type": "action", "action": action, "params": params}); err != nil {
-		return &RemoteError{Code: "IPC_WRITE_UNKNOWN", Uncertain: true}
-	}
-	return nil
-}
 func Call(api API, action string, params Object) (any, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	return CallTimeout(api, action, params, 20*time.Second)
+}
+func CallTimeout(api API, action string, params Object, timeout time.Duration) (any, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	return api.Call(ctx, action, params)
 }

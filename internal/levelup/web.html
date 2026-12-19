@@ -1,388 +1,1128 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>laoluo-levelup · 加速控制台</title>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>laoluo-levelup 管理后台</title>
 <style>
-:root{--bg:#090d18;--panel:#111827;--line:#253148;--muted:#8b9ab2;--text:#e9effb;--cyan:#65e7e2;--violet:#a499ff;--blue:#708dff;--green:#63dbab;--red:#ff9ba6;font-family:Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-size:14px;color:var(--text);background:var(--bg)}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 80% -10%,#24324c65,transparent 50%),radial-gradient(ellipse at 0 80%,#1e1c3d40,transparent 45%),var(--bg)}button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.45;cursor:wait}a{color:var(--cyan)}.hidden{display:none!important}.muted{color:var(--muted)}svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}button{border:0;color:inherit}.brand{display:flex;align-items:center;gap:11px}.brandmark{width:37px;height:37px;border:1px solid #7894ff65;border-radius:11px;background:linear-gradient(145deg,#344779,#1c2846);display:grid;place-items:center;color:#a6e9ff;box-shadow:inset 0 1px 0 #ffffff15}.brandmark svg{width:23px;height:23px}.brandname{font-size:15px;font-weight:750;letter-spacing:-.4px}.brandtag{font-size:9px;letter-spacing:2.3px;color:#8c9fbe;margin-top:3px}.tag{display:inline-flex;align-items:center;gap:6px;border:1px solid #334260;background:#1c2942;color:#b6c6e8;border-radius:6px;padding:4px 7px;font-size:10px;letter-spacing:.2px}.dot{width:6px;height:6px;border-radius:50%;background:#76839b;display:inline-block}.dot.live{background:var(--green);box-shadow:0 0 9px #63dbab55}.button{display:inline-flex;justify-content:center;align-items:center;gap:7px;height:37px;padding:0 14px;border:1px solid var(--line);background:#172135;border-radius:8px;font-size:12px;font-weight:600;transition:background .15s,border-color .15s}.button:hover{background:#202e47;border-color:#435674}.button.primary{background:linear-gradient(115deg,#6388f5,#8f81ed);color:#fff;border-color:#ffffff1c;box-shadow:0 3px 15px #687cf02b}.button.primary:hover{filter:brightness(1.12)}.button.flat{background:transparent;color:var(--muted)}.button svg{width:15px;height:15px}.auth-shell{max-width:1040px;min-height:100vh;margin:auto;padding:28px 30px;display:flex;flex-direction:column}.auth-top{display:flex;align-items:center;justify-content:space-between}.auth-body{display:grid;grid-template-columns:1fr 390px;gap:80px;align-items:center;flex:1;padding:55px 10px}.auth-copy .eyebrow{color:var(--cyan);font-size:10px;letter-spacing:2px;display:flex;align-items:center;gap:8px}.auth-copy h1{font-size:44px;line-height:1.25;letter-spacing:-1.8px;margin:20px 0 17px;font-weight:750}.gradient-text{background:linear-gradient(100deg,var(--cyan),#9aa7ff);color:transparent;background-clip:text}.auth-copy p{color:var(--muted);line-height:1.9;font-size:13px;max-width:330px}.auth-line{display:flex;gap:8px;align-items:center;margin-top:30px;color:#b7c6e1;font-size:11px}.auth-line i{height:1px;width:29px;background:#4a6682}.auth-card{padding:27px;border:1px solid #34415a;border-radius:16px;background:linear-gradient(155deg,#192438e6,#111827e8);box-shadow:0 20px 90px #0004}.auth-card h2{font-size:20px;letter-spacing:-.5px;margin:0 0 8px}.auth-card .sub{font-size:11px;line-height:1.8;color:var(--muted);margin:0 0 24px}.field{display:flex;flex-direction:column;gap:8px}.field label{font-size:12px;color:#cbd5e6;font-weight:550}.field small{font-size:10px;color:var(--muted);line-height:1.6}.input,select{height:40px;border:1px solid #34415b;border-radius:8px;background:#0c1425;color:var(--text);outline:none;padding:0 11px;width:100%;transition:border .15s,box-shadow .15s}.input:focus,select:focus{border-color:#7893e5;box-shadow:0 0 0 3px #7386e61a}.input::placeholder{color:#64758d}.auth-card .field{margin-bottom:17px}.auth-submit{width:100%;margin-top:6px;height:40px}.auth-bottom{font-size:10px;color:#667690;display:flex;justify-content:space-between}.error{color:var(--red);font-size:11px;line-height:1.8;margin-top:11px;min-height:15px}.app{display:flex;max-width:1440px;margin:auto;min-height:100vh}.sidebar{width:205px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:28px 20px 22px;border-right:1px solid #1e2a40;background:#0b111db3;flex-shrink:0}.sidebar .brand{gap:9px}.sidebar .brandname{font-size:13px}.sidebar .brandmark{width:32px;height:32px;border-radius:9px}.nav-label{font-size:9px;letter-spacing:1.4px;color:#5f718d;margin:37px 11px 13px}.nav{display:flex;flex-direction:column;gap:5px}.nav button{display:flex;align-items:center;gap:10px;padding:12px 11px;border:1px solid transparent;border-radius:8px;background:transparent;color:#8c9cb7;font-size:12px;text-align:left}.nav button.active{color:#cfddff;background:linear-gradient(100deg,#293b625e,#1a263a33);border-color:#35496b}.nav button.active svg{color:#9babff}.nav button:hover{color:#dbe6fa;background:#172033}.sidebar-foot{margin-top:auto;padding:14px 10px 0;font-size:10px;color:#6d809d;line-height:1.9;border-top:1px solid #202d43}.sidebar-foot span{color:#9aaecb}.workspace{flex:1;padding:27px 34px 23px;min-width:0}.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:26px}.crumb{color:#6d809f;font-size:11px}.crumb span{color:#c6d3e8;margin-left:9px}.top-actions{display:flex;align-items:center;gap:13px}.status-inline{font-size:10px;color:#9aacc5;display:flex;align-items:center;gap:6px}.logout{border:0;background:none;color:#8495b2;font-size:11px;display:flex;align-items:center;gap:6px;padding:4px}.logout svg{width:13px;height:13px}.heading{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;margin-bottom:22px}.heading h1{font-size:25px;letter-spacing:-.8px;margin:0 0 8px;font-weight:700}.heading p{font-size:11px;color:var(--muted);margin:0;line-height:1.6}.heading .button{height:33px;font-size:11px;margin-top:3px}.metrics{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;margin-bottom:19px}.metric{background:linear-gradient(135deg,#172238,#101725);border:1px solid #28374d;border-radius:11px;padding:16px 17px;position:relative;overflow:hidden;min-height:107px}.metric:first-child{border-color:#3d527b;background:radial-gradient(ellipse at 100% 100%,#43598538,transparent 75%),linear-gradient(135deg,#1b2944,#111a2c)}.metric-top{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#93a5c0;margin-bottom:12px}.metric-top>svg{width:15px;height:15px;color:#8198c0}.metric-value{display:flex;align-items:center;gap:8px;font-weight:650;font-size:21px;letter-spacing:-.4px;line-height:1.2}.metric-value small{font-size:11px;color:#7f92b1;font-weight:400;letter-spacing:0}.metric-bottom{font-size:10px;color:#8195b3;margin-top:8px}.mini-badge{display:inline-flex;align-items:center;color:var(--cyan);background:#2042495e;border:1px solid #42747a55;border-radius:4px;padding:3px 5px;font-size:9px;font-weight:500;letter-spacing:0}.content-grid{display:grid;grid-template-columns:minmax(0,1fr) 232px;gap:17px;align-items:start}.card{border:1px solid #2b3950;border-radius:12px;background:#111a29d9;overflow:hidden}.card-head{padding:19px 21px 16px;border-bottom:1px solid #253248;display:flex;align-items:center;justify-content:space-between;gap:10px}.card-title{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:650}.card-title svg{color:#a0b0dd;width:16px;height:16px}.card-sub{font-size:10px;color:var(--muted);margin-top:6px}.unsaved{font-size:9px;color:#a5b4ca;padding:4px 6px;background:#1d2a40;border-radius:5px;white-space:nowrap}.unsaved.dirty{color:#edc58b;background:#6753303d}.card-body{padding:20px 21px;display:flex;flex-direction:column;gap:20px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.field.full{grid-column:1/-1}.field-line{display:flex;justify-content:space-between;align-items:center;gap:10px}.small-label{font-size:9px;color:#7b90ad;border:1px solid #33435c;border-radius:4px;padding:2px 5px}.separator{height:1px;background:#253249}.section-title{font-size:10px;color:#8498b8;letter-spacing:.8px;display:flex;align-items:center;gap:7px;margin-bottom:12px}.section-title svg{width:13px;height:13px}.notice{display:flex;align-items:flex-start;gap:8px;background:#1d2d475e;border:1px solid #314764;border-radius:8px;padding:10px 12px;font-size:10px;color:#99aeca;line-height:1.8}.notice svg{width:14px;height:14px;margin-top:2px;color:#8ba5db}.savebar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:15px 20px;background:#151f31;border-top:1px solid #2a3850}.savebar-note{font-size:9px;color:#8296b5;display:flex;align-items:center;gap:6px}.savebar-note svg{width:12px;height:12px}.savebar-actions{display:flex;gap:7px}.guide-head{padding:18px 16px 12px;font-size:11px;font-weight:600;display:flex;gap:7px;align-items:center}.guide-head svg{color:#a5b4db;width:14px;height:14px}.guide-body{padding:0 16px 16px}.guide-note{font-size:10px;color:#7e93b2;line-height:1.8;margin:0 0 15px}.command{display:flex;justify-content:space-between;align-items:center;background:#0c1423;border:1px solid #26344c;border-radius:6px;font-size:11px;padding:10px;margin-top:7px;color:#c1cde5}.command button{color:#637fa9;background:transparent;padding:0;display:flex}.command button svg{width:12px;height:12px}.step{display:flex;gap:9px;font-size:10px;color:#879bb8;line-height:1.8;padding:13px 0;border-bottom:1px solid #233046}.step:last-child{border:0;padding-bottom:0}.step-num{width:18px;height:18px;flex-shrink:0;font-size:9px;background:#263651;border:1px solid #3c5070;color:#b3c7e7;border-radius:5px;text-align:center}.step strong{color:#bccce3;display:block;font-weight:500;font-size:10px;margin-bottom:2px}.flow-card{margin-top:13px;padding:16px;border-color:#3d3a62;background:linear-gradient(135deg,#25243d80,#172033)}.flow-title{font-size:10px;color:#a2a5ca;display:flex;align-items:center;gap:6px}.flow-number{margin-top:10px;font-size:24px;letter-spacing:-.5px;display:flex;align-items:baseline;gap:6px}.flow-number small{font-size:10px;color:#8295af}.flow-card p{font-size:9px;color:#8193b3;line-height:1.7;margin:7px 0 0}.toggle-row{display:flex;align-items:center;justify-content:space-between;gap:20px}.toggle-title{font-size:12px;margin-bottom:5px}.toggle-note{font-size:10px;color:var(--muted);line-height:1.8}.switch{position:relative;display:inline-flex;flex-shrink:0;width:36px;height:21px}.switch input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;z-index:2;cursor:pointer}.slider{position:absolute;inset:0;cursor:pointer;background:#2b3a50;border:1px solid #48576e;border-radius:20px;transition:.2s}.slider:before{content:"";position:absolute;width:13px;height:13px;top:3px;left:3px;border-radius:50%;background:#a6b4ca;transition:.2s}.switch input:checked+.slider{background:#557add;border-color:#7992f1}.switch input:checked+.slider:before{transform:translateX(15px);background:#eff6ff}.switch input:focus-visible+.slider{outline:2px solid var(--cyan);outline-offset:3px}.bottomline{font-size:9px;color:#617591;display:flex;justify-content:space-between;gap:10px;margin-top:20px;padding:0 1px}.bottomline b{font-weight:400;color:#8399b9}.toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);border:1px solid #437568;background:#163a34;color:#c3fae5;font-size:12px;border-radius:9px;padding:12px 17px;box-shadow:0 10px 40px #0006;z-index:20;max-width:90vw;line-height:1.7}.toast.bad{background:#39212c;border-color:#805063;color:#ffd5df}.password-foot{font-size:10px;color:#7e91ad;line-height:1.8}.saved-time{color:#8194b0;font-size:10px}.inline-error{font-size:10px;color:var(--red);line-height:1.7;display:none}.inline-error.show{display:block}.protocol-preview{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}.status-pill{font-size:9px;color:#9cacc9;border-radius:4px;background:#1d2b43;padding:3px 5px}.spinner{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@media(min-width:1500px){.app{border-left:1px solid #1c273b;border-right:1px solid #1c273b}}@media(max-width:1080px){.sidebar{width:176px;padding-left:14px;padding-right:14px}.workspace{padding:25px 24px}.content-grid{grid-template-columns:minmax(0,1fr) 210px}.card-body{padding:18px}.card-head{padding:17px 18px}.savebar-note{display:none}}@media(max-width:880px){.sidebar{width:72px;padding:23px 12px}.sidebar .brand-copy,.nav-label,.nav span,.sidebar-foot{display:none}.nav{margin-top:30px}.nav button{justify-content:center;padding:13px 8px}.sidebar .brandmark{margin:auto}.content-grid{grid-template-columns:1fr}.right-rail{display:grid;grid-template-columns:1.7fr 1fr;gap:13px}.flow-card{margin:0;align-self:start}.guide-body .steps{display:none}.command{display:inline-flex;gap:15px;margin:5px 4px 0 0}.metrics{gap:9px}.metric{padding:14px 13px}.metric-value{font-size:18px}.card-body{padding:20px}.auth-body{gap:30px;grid-template-columns:1fr 350px}.auth-copy h1{font-size:35px}}@media(max-width:600px){.auth-shell{padding:23px}.auth-body{display:block;padding:42px 0 10px}.auth-copy h1{font-size:33px;margin:15px 0}.auth-copy p{font-size:12px;margin-bottom:26px}.auth-line{display:none}.auth-card{padding:23px}.auth-bottom{margin-top:28px;gap:20px;line-height:1.7}.sidebar{display:none}.workspace{padding:19px 15px}.topbar{margin-bottom:25px}.crumb{font-size:10px}.status-inline{font-size:9px}.top-actions{gap:9px}.heading h1{font-size:23px}.heading p{font-size:10px;max-width:230px}.heading .button{padding:0 9px}.metrics{grid-template-columns:1fr;gap:9px}.metric{min-height:98px}.metric:first-child .metric-value{font-size:23px}.metric-value{font-size:21px}.metric-top{margin-bottom:9px}.form-grid{grid-template-columns:1fr}.card-body{padding:18px 16px;gap:18px}.card-head{padding:17px 16px}.savebar{padding:13px 15px}.savebar-actions{width:100%;justify-content:flex-end}.right-rail{grid-template-columns:1fr}.flow-card{display:none}.bottomline{font-size:8px}.bottomline>span:last-child{display:none}.mobile-tabs{display:flex!important;gap:7px;margin:-5px 0 17px}.mobile-tabs button{flex:1;border:1px solid #293b56;background:#132036;padding:9px 5px;border-radius:6px;color:#8fa3c2;font-size:10px}.mobile-tabs button.active{color:#d5e0ff;border-color:#6c7eab;background:#27385a}.input,select{height:43px;font-size:14px}.field small{font-size:10px}}@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}:focus-visible{outline:2px solid #83e7e3;outline-offset:3px}
-.project-sync{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}
-.project-rows{display:grid;gap:13px;margin:16px 0 10px}
-.project-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end;padding:12px;border:1px solid var(--line);border-radius:8px;background:#0c14256e}
-.project-row .field{min-width:0}
-.template-field-label{font-size:12px;color:#cbd5e6}
-.project-row .button,.project-sync .button{height:40px}
-.project-row .input[readonly]{color:#adbed9}
-.template-note{font-size:11px;color:#a5b6cf;line-height:1.7;margin:10px 0}
-.reply-workbench{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
-.reply-workbench .field{min-width:0}
-.reply-preview-label,.reply-workbench .field-line{min-height:30px;display:flex;align-items:center}
-.reply-preview-label{gap:6px;color:#cbd5e6;font-size:12px;font-weight:550}
-.reply-source.input,.reply-preview{min-height:210px;height:auto;padding:10px 11px;font:inherit;font-size:12px;line-height:1.65}
-.reply-source{resize:vertical}
-.reply-preview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:410px;overflow:auto;margin:0;border:1px solid #3b536d;border-radius:9px;background:#1b3044;color:#e1eef9}
-.template-reset.button{height:29px;font-size:10px;padding:0 8px}
-.reply-tokens{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-.reply-tokens .button{height:29px;padding:0 8px;font-size:11px;color:#bcd8fc}
-.reply-tokens .button[data-fixed="true"]{color:var(--cyan);border-color:#3c656d}
-@media(max-width:700px){.reply-workbench{grid-template-columns:1fr}.reply-preview{min-height:110px}}
-@media(max-width:600px){.mobile-tabs{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))}.project-row{grid-template-columns:minmax(0,1fr) auto}.project-row .field:first-child{grid-column:1/-1}}
-@media(max-width:375px){.project-sync{grid-template-columns:1fr}.project-sync .button{justify-self:start}}
-</style></head><body>
-<svg style="display:none" aria-hidden="true"><symbol id="i-boost" viewBox="0 0 24 24"><path d="m4 15 8-8h7v7l-8 8M8 11l-4-1 5-5 6-1M13 19l1 4 5-5 1-6M6 18l-3 3M4 17l-1 1M7 21l-1 1"/><circle cx="15.5" cy="10.5" r="1.8"/></symbol><symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 3v4M2 12v4m20-4v4M9 16h6"/><circle cx="9" cy="12" r=".5"/><circle cx="15" cy="12" r=".5"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><rect x="8" y="4" width="3" height="4" rx="1" fill="currentColor"/><rect x="15" y="10" width="3" height="4" rx="1" fill="currentColor"/><rect x="6" y="16" width="3" height="4" rx="1" fill="currentColor"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6z"/><path d="m8 12 3 3 5-6"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7a9 9 0 1 0 1 7M20 3v5h-5"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v1"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 4H4v16h5m6-13 5 5-5 5M8 12h12"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></symbol><symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4h16v12H9l-5 4zM8 8h8M8 12h5"/></symbol></svg>
-<div id="auth" class="auth-shell"><div class="auth-top"><div class="brand"><div class="brandmark"><svg><use href="#i-boost"/></svg></div><div class="brand-copy"><div class="brandname">laoluo-levelup</div><div class="brandtag">QQ LEVEL ACCELERATION</div></div></div><span class="tag">控制台 <span class="version">v0.3.6</span></span></div><div class="auth-body"><div class="auth-copy"><div class="eyebrow"><span class="dot live"></span> KEEP LEVELING UP</div><h1>每一次在线，<br>都向<span class="gradient-text">更高等级</span>进发。</h1><p>连接你的 QQ 等级机器人。<br>登录、补挂、项目开关，在一次对话中完成。</p><div class="auth-line"><span>NT · PAD</span><i></i><span>私聊自助</span><i></i><span>专属设备</span></div></div><form class="auth-card" id="authForm"><h2 id="authTitle">进入加速控制台</h2><p class="sub" id="authSub">使用管理密码登录，继续配置你的机器人。</p><div class="field hidden" id="codeField"><label for="setupCode">首次初始化码</label><input class="input" id="setupCode" autocomplete="off" placeholder="粘贴插件首次启动时的初始化码"><small>在 Mengka 插件运行日志中查看；使用后立即失效。</small></div><div class="field"><label for="loginPassword" id="passwordLabel">管理密码</label><input class="input" id="loginPassword" type="password" autocomplete="current-password" placeholder="输入管理密码" required maxlength="128"></div><button class="button primary auth-submit" type="submit" id="authButton">进入控制台 <svg><use href="#i-arrow"/></svg></button><div class="error" id="authError" role="alert"></div></form></div><div class="auth-bottom"><span>LAOLUO-LEVELUP / Linux 原生插件</span><span>独立管理入口 · 仅通过官方公开接口连接框架</span></div></div>
-<div id="app" class="app hidden"><aside class="sidebar"><div class="brand"><div class="brandmark"><svg><use href="#i-boost"/></svg></div><div class="brand-copy"><div class="brandname">laoluo-levelup</div><div class="brandtag">LEVELUP CONSOLE</div></div></div><div class="nav-label">WORKSPACE</div><nav class="nav" aria-label="控制台导航"><button data-view="robot" class="active"><svg><use href="#i-bot"/></svg><span>机器人配置</span></button><button data-view="policy"><svg><use href="#i-sliders"/></svg><span>执行设置</span></button><button data-view="projects" aria-label="项目名称模板"><svg><use href="#i-grid"/></svg><span>项目名称模板</span></button>
-<button data-view="replies" aria-label="指令模板"><svg><use href="#i-chat"/></svg><span>指令模板</span></button>
-<button data-view="access"><svg><use href="#i-shield"/></svg><span>访问管理</span></button></nav><div class="sidebar-foot"><span class="dot live"></span> &nbsp;Linux · NT 3.0<br><span class="version">v0.3.6</span> · 独立运行</div></aside><main class="workspace"><header class="topbar"><div class="crumb">工作空间 <span>/ 加速控制台</span></div><div class="top-actions"><div class="status-inline"><i class="dot" id="ipcDot"></i><span id="ipcText">正在连接框架</span></div><button class="logout" id="logout" aria-label="退出登录"><svg><use href="#i-logout"/></svg>退出</button></div></header><div class="heading"><div><h1>加速控制台<span style="color:var(--cyan);margin-left:4px">.</span></h1><p>连接 QQ 私聊，让账号管理更轻一点。</p></div><button class="button" id="refresh"><svg id="refreshIcon"><use href="#i-refresh"/></svg>刷新状态</button></div><div class="metrics"><section class="metric"><div class="metric-top"><span>等级机器人</span><svg><use href="#i-bot"/></svg></div><div class="metric-value"><span id="botValue">未设置</span><span class="mini-badge">NT · PAD</span></div><div class="metric-bottom" id="botState">选择一个已在线的 Pad 账号</div></section><section class="metric"><div class="metric-top"><span>本机账号</span><svg><use href="#i-grid"/></svg></div><div class="metric-value"><span id="accountCount">—</span><small>个实例</small></div><div class="metric-bottom">当前框架内的账号实例</div></section></div><div class="mobile-tabs hidden"><button data-view="robot" class="active">机器人配置</button><button data-view="policy">执行设置</button><button data-view="projects">项目名称模板</button>
-<button data-view="replies">指令模板</button>
-<button data-view="access">访问管理</button></div><div class="content-grid"><section class="card"><div class="card-head"><div><div class="card-title"><svg id="panelIcon"><use href="#i-bot"/></svg><span id="panelTitle">机器人配置</span></div><div class="card-sub" id="panelSub">选好机器人，其他交给 QQ 对话。</div></div><span id="saveState" class="unsaved">已同步配置</span></div><form id="configForm" novalidate><div class="card-body"><div id="robotPanel"><div class="form-grid"><div class="field full"><div class="field-line"><label for="botQQ">机器人 QQ</label><span class="small-label">必需 · 已在线 Pad</span></div><input id="botQQ" class="input" list="botOptions" inputmode="numeric" placeholder="选择或输入机器人 QQ 号" autocomplete="off"><datalist id="botOptions"></datalist><small>仅此账号接收等级指令。留空可暂停机器人指令处理。</small><div class="protocol-preview"><span class="status-pill">只处理好友私聊</span><span class="status-pill">用户仅操作自己的 QQ</span></div></div><div class="field full"><label for="botPID">机器人协议</label><select id="botPID"><option value="">自动识别唯一 Pad 实例</option></select><small>选择机器人当前登录的 Pad 协议；不会使用 Phone。</small></div></div><div class="separator" style="margin:21px 0 17px"></div><div class="section-title"><svg><use href="#i-sliders"/></svg> 用户账号协议</div><div class="form-grid"><div class="field"><label for="padPID">Pad 协议</label><select id="padPID"><option value="">自动选择已启用协议</option></select></div><div class="field"><label for="linuxPID">Linux 协议</label><select id="linuxPID"><option value="">自动选择已启用协议</option></select></div></div><div class="notice" style="margin-top:19px"><svg><use href="#i-info"/></svg><span>Pad 与电脑使用独立设备。切换机器人或协议前，请先完成正在进行的验证会话。</span></div></div><div id="policyPanel" class="hidden"><div class="toggle-row"><div><div class="toggle-title">电脑免扫优先</div><div class="toggle-note">优先由同号在线 Pad 授权电脑登录。<br>未确认成功时，发送当前二维码转扫码。</div></div><label class="switch"><input type="checkbox" id="quickLogin" aria-label="电脑免扫优先"><span class="slider"></span></label></div><div class="separator" style="margin:20px 0"></div><div class="form-grid"><div class="field"><label for="sessionMinutes">验证会话时长</label><select id="sessionMinutes"><option value="5">5 分钟</option><option value="10">10 分钟</option><option value="15">15 分钟</option><option value="20">20 分钟</option><option value="30">30 分钟</option></select><small>1—30 分钟，仅对新会话生效。</small></div><div class="field"><label>新号默认项目</label><div class="input" style="display:flex;align-items:center;color:#9bafce;font-size:11px">开启全部受支持项目</div><small>保留框架的定时开关与执行时间。</small></div><div class="field full"><label for="adminURL">Mengka 后台入口 <span class="muted" style="font-size:10px;font-weight:400">（可选）</span></label><input class="input" id="adminURL" type="url" placeholder="https://your-mengka-domain.com" autocomplete="off"><small>默认使用当前页面的 HTTPS 域名。后台在其他域名时可修改，保存后用于登录验证提示。</small></div></div><div class="notice" style="margin-top:19px"><svg><use href="#i-info"/></svg><span>补挂只提交已开启且未完成的项目。提交后立即释放队列，任务完成状态由后续查询确认。</span></div></div><div id="projectsPanel" class="hidden">
-  <div class="project-sync">
-    <div class="field">
-      <label for="projectAccount">同步用的在线 NT Pad 账号</label>
-      <select id="projectAccount"><option value="">请选择账号</option></select>
-    </div>
-    <button type="button" id="syncProjects" class="button">从 Mengka 同步</button>
-  </div>
-  <p id="catalogNote" class="template-note" role="status">从官方 API 读取该账号支持的项目。无法同步时，可手动填写官方原名。</p>
-  <div id="projectRows" class="project-rows"></div>
-  <p id="projectEmpty" class="template-note">同步项目，或添加一条项目映射开始编辑。</p>
-  <button type="button" id="addProject" class="button flat">＋ 手动添加项目</button>
-</div>
-<div id="repliesPanel" class="hidden">
-  <div class="form-grid">
-    <div class="field">
-      <label for="replyGroup">指令或场景</label>
-      <select id="replyGroup"></select>
-    </div>
-    <div class="field">
-      <label for="replyChoice">回复内容</label>
-      <select id="replyChoice"></select>
-    </div>
-  </div>
-  <div class="reply-workbench">
-    <div class="field">
-      <div class="field-line">
-        <label for="replySource">模板文案</label>
-        <button type="button" id="resetReply" class="button flat template-reset" disabled>恢复本条默认</button>
+:root{
+  --bg:#f5f6f8;--surface:#fff;--surface-2:#f8f9fb;--line:#e5e7eb;--line-strong:#d4d7dd;
+  --text:#1b1f24;--text-2:#4b5563;--muted:#8a919c;
+  --accent:#2563eb;--accent-hover:#1d4ed8;--accent-weak:#eef3fe;--accent-line:#c7d7fb;
+  --ok:#15803d;--ok-weak:#ecfdf3;--warn:#b45309;--warn-weak:#fff7e8;--bad:#c62828;--bad-weak:#fdeeee;
+  --bubble-bot:#fff;--bubble-me:#2563eb;--phone:#eef0f4;
+  --shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06);
+  --shadow-lg:0 12px 32px rgba(16,24,40,.12);
+  --radius:12px;--radius-sm:8px;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1115;--surface:#171a20;--surface-2:#1d2128;--line:#272c35;--line-strong:#343a45;
+  --text:#e8eaed;--text-2:#b6bcc6;--muted:#7d8592;
+  --accent:#5b8cff;--accent-hover:#7aa2ff;--accent-weak:#1a2440;--accent-line:#2c3d6b;
+  --ok:#4ade80;--ok-weak:#12261a;--warn:#fbbf24;--warn-weak:#2a2110;--bad:#f87171;--bad-weak:#2c1517;
+  --bubble-bot:#262b34;--bubble-me:#3b6fe0;--phone:#111418;
+  --shadow:0 1px 2px rgba(0,0,0,.3);--shadow-lg:0 12px 32px rgba(0,0,0,.45);
+}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed}
+.hidden{display:none!important}
+.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.i.sm{width:15px;height:15px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Buttons and fields */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--surface);font-weight:500;white-space:nowrap;transition:background .15s,border-color .15s}
+.btn:hover:not(:disabled){background:var(--surface-2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover:not(:disabled){background:var(--accent-hover);border-color:var(--accent-hover)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--text-2)}
+.btn.ghost:hover:not(:disabled){background:var(--surface-2);color:var(--text)}
+.btn.danger{color:var(--bad)}
+.btn.sm{height:30px;padding:0 10px;font-size:13px}
+.btn.icon{width:32px;height:32px;padding:0}
+.btn:disabled{opacity:.5}
+.input,select.input,textarea.input{width:100%;height:38px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--surface);outline:none;transition:border-color .15s,box-shadow .15s}
+textarea.input{height:auto;min-height:180px;padding:10px 12px;line-height:1.7;resize:vertical}
+.input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-weak)}
+.input[readonly]{background:var(--surface-2);color:var(--text-2)}
+.input:disabled{background:var(--surface-2);color:var(--muted)}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field>label,.label{font-weight:600;font-size:13px}
+.hint{font-size:12.5px;color:var(--muted);line-height:1.6}
+.switch{position:relative;display:inline-flex;width:40px;height:22px;flex:none}
+.switch input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer;z-index:1}
+.switch span{position:absolute;inset:0;border-radius:22px;background:var(--line-strong);transition:background .15s}
+.switch span:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:transform .15s}
+.switch input:checked+span{background:var(--accent)}
+.switch input:checked+span:after{transform:translateX(18px)}
+.switch input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Badges and notices */
+.badge{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:500;background:var(--surface-2);color:var(--text-2);border:1px solid var(--line);white-space:nowrap}
+.badge.ok{background:var(--ok-weak);color:var(--ok);border-color:transparent}
+.badge.warn{background:var(--warn-weak);color:var(--warn);border-color:transparent}
+.badge.bad{background:var(--bad-weak);color:var(--bad);border-color:transparent}
+.badge.accent{background:var(--accent-weak);color:var(--accent);border-color:transparent}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.notice{display:flex;gap:10px;padding:12px 14px;border-radius:var(--radius-sm);background:var(--surface-2);border:1px solid var(--line);color:var(--text-2);font-size:13px;line-height:1.65}
+.notice .i{margin-top:2px}
+.notice.warn{background:var(--warn-weak);border-color:transparent;color:var(--warn)}
+.notice.warn b,.notice.warn strong{color:inherit}
+.notice.accent{background:var(--accent-weak);border-color:transparent;color:var(--text-2)}
+.notice.accent .i{color:var(--accent)}
+code,.kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;padding:1px 6px;border-radius:5px;background:var(--surface-2);border:1px solid var(--line)}
+
+/* Auth */
+.auth{min-height:100%;display:flex;align-items:center;justify-content:center;padding:32px 16px}
+.auth-card{width:100%;max-width:400px;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-lg);padding:32px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px}
+.logo-mark{width:34px;height:34px;border-radius:10px;background:var(--accent);color:#fff;display:grid;place-items:center}
+.logo-mark .i{width:19px;height:19px}
+.auth-card h1{font-size:21px;margin:22px 0 6px}
+.auth-card>p{margin:0 0 22px;color:var(--text-2)}
+.auth-card form{display:grid;gap:16px}
+.auth-card .btn.primary{height:40px;width:100%}
+.auth-error{min-height:20px;color:var(--bad);font-size:13px}
+.auth-foot{margin-top:18px;padding-top:16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+
+/* App shell */
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100%}
+.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:20px;padding:20px 14px;border-right:1px solid var(--line);background:var(--surface)}
+.side .logo{padding:2px 8px}
+.side .logo small{display:block;font-weight:400;font-size:12px;color:var(--muted);margin-top:-2px}
+.nav{display:grid;gap:2px}
+.nav button{display:flex;align-items:center;gap:10px;height:38px;padding:0 10px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--text-2);text-align:left;font-weight:500}
+.nav button:hover{background:var(--surface-2);color:var(--text)}
+.nav button.active{background:var(--accent-weak);color:var(--accent)}
+.nav button .grow{flex:1}
+.nav .mark{width:7px;height:7px;border-radius:50%;background:var(--warn)}
+.side-foot{margin-top:auto;display:grid;gap:8px;padding:12px 8px 0;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.side-foot .btn{justify-content:flex-start;padding:0 2px;height:30px}
+.main{min-width:0;padding:28px 36px 120px}
+.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:24px;max-width:1120px}
+.page-head h1{font-size:22px;margin:0 0 4px;letter-spacing:.2px}
+.page-head p{margin:0;color:var(--text-2)}
+.head-actions{display:flex;align-items:center;gap:8px;flex:none}
+.view{max-width:1120px;display:grid;gap:20px}
+
+/* Cards */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:18px 20px 0}
+.card-head h2{font-size:15.5px;margin:0}
+.card-head p{margin:3px 0 0;color:var(--text-2);font-size:13px}
+.card-body{padding:16px 20px 20px}
+.card-body>*+*{margin-top:16px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.row{display:flex;align-items:center;gap:12px}
+.between{justify-content:space-between}
+.setting{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;padding:14px 0;border-top:1px solid var(--line)}
+.setting:first-child{border-top:0;padding-top:0}
+.setting:last-child{padding-bottom:0}
+.setting .t{font-weight:600}
+.setting .d{color:var(--text-2);font-size:13px;margin-top:2px}
+.setting select.input{width:220px}
+
+/* Overview */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.stat{padding:16px 18px}
+.stat .k{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.stat .v{font-size:20px;font-weight:650;margin-top:6px;line-height:1.3;word-break:break-all}
+.stat .s{font-size:12.5px;color:var(--text-2);margin-top:4px}
+.steps{display:grid}
+.step{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.step:first-child{border-top:0;padding-top:4px}
+.step-n{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:13px;background:var(--surface-2);border:1px solid var(--line-strong);color:var(--text-2)}
+.step.done .step-n{background:var(--ok);border-color:var(--ok);color:#fff}
+.step.todo .step-n{background:var(--accent);border-color:var(--accent);color:#fff}
+.step.attention .step-n{background:var(--warn);border-color:var(--warn);color:#fff}
+.step .t{font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.step .d{color:var(--text-2);font-size:13px;margin-top:2px}
+.progress{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text-2)}
+.bar{width:120px;height:6px;border-radius:6px;background:var(--surface-2);border:1px solid var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok);border-radius:6px}
+.howto{display:grid;gap:12px;margin:0;padding:0;list-style:none;counter-reset:h}
+.howto li{display:grid;grid-template-columns:22px 1fr;gap:10px;font-size:13.5px;color:var(--text-2)}
+.howto li:before{counter-increment:h;content:counter(h);width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--accent-weak);color:var(--accent);font-weight:600;font-size:12px}
+.howto b{color:var(--text)}
+
+/* Selectable account cards */
+.choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.choice{position:relative;display:flex;gap:12px;align-items:flex-start;width:100%;padding:14px;border-radius:var(--radius);border:1px solid var(--line-strong);background:var(--surface);text-align:left;transition:border-color .15s,box-shadow .15s}
+.choice:hover:not(:disabled){border-color:var(--accent-line)}
+.choice.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-weak)}
+.choice:disabled{opacity:.55}
+.avatar{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--accent-weak);color:var(--accent);flex:none;font-weight:600}
+.avatar.muted{background:var(--surface-2);color:var(--muted)}
+.choice .name{font-weight:600;line-height:1.35;word-break:break-all}
+.choice .meta{font-size:12.5px;color:var(--text-2);margin-top:3px;line-height:1.5}
+.choice .tick{position:absolute;top:12px;right:12px;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line-strong);display:grid;place-items:center;color:#fff}
+.choice.on .tick{background:var(--accent);border-color:var(--accent)}
+.choice .tick .i{width:13px;height:13px;stroke-width:2.6}
+.choice:not(.on) .tick .i{visibility:hidden}
+.choice .badges{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.option-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.option-cards .choice{padding:14px 44px 14px 14px}
+
+/* Protocol table */
+.protos{display:grid;gap:10px}
+.proto{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(150px,200px) auto;gap:14px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface)}
+.proto.off{background:var(--surface-2)}
+.proto.off .pname{color:var(--text-2)}
+.pname{font-weight:600}
+.pmeta{font-size:12px;color:var(--muted)}
+.order{font-size:12px;font-weight:600;color:var(--accent);background:var(--accent-weak);border-radius:6px;padding:0 6px;margin-right:6px}
+.seg{display:inline-flex;justify-self:start;padding:2px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line)}
+.seg button{height:28px;min-width:48px;padding:0 10px;border:0;border-radius:7px;background:transparent;font-size:12.5px;font-weight:600;color:var(--text-2)}
+.seg button.on{background:var(--surface);color:var(--accent);box-shadow:var(--shadow)}
+.seg button:disabled{color:var(--muted);opacity:.5;text-decoration:line-through}
+.proto .input{height:32px;font-size:13px}
+.movers{display:flex;gap:2px}
+.legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.legend div{font-size:12.5px;color:var(--text-2);padding:10px 12px;border-radius:var(--radius-sm);background:var(--surface-2)}
+.legend b{display:block;color:var(--text);font-size:13px;margin-bottom:2px}
+
+/* Phone preview */
+.phone{border-radius:18px;background:var(--phone);border:1px solid var(--line);overflow:hidden;position:sticky;top:20px}
+.phone-head{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--surface);border-bottom:1px solid var(--line)}
+.phone-head .avatar{width:32px;height:32px}
+.phone-head b{display:block;font-size:13.5px;line-height:1.3}
+.phone-head small{color:var(--muted);font-size:12px}
+.phone-body{display:grid;gap:10px;padding:14px;min-height:160px}
+.msg{display:flex}
+.msg.me{justify-content:flex-end}
+.bubble{max-width:88%;padding:9px 12px;border-radius:14px;white-space:pre-wrap;word-break:break-word;font-size:13.5px;line-height:1.6;box-shadow:var(--shadow)}
+.msg.bot .bubble{background:var(--bubble-bot);border-top-left-radius:4px}
+.msg.me .bubble{background:var(--bubble-me);color:#fff;border-top-right-radius:4px}
+.phone-cap{padding:0 14px 12px;font-size:12px;color:var(--muted)}
+
+/* Aliases */
+.alias-tools{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.alias-tools .field{flex:1;min-width:220px}
+.alias-list{display:grid;gap:8px}
+.alias{display:grid;grid-template-columns:minmax(0,1.5fr) 20px minmax(0,1fr) auto;gap:10px;align-items:center}
+.alias .arrow{color:var(--muted)}
+.alias-head{font-size:12px;color:var(--muted);font-weight:600}
+.empty{padding:28px 16px;text-align:center;color:var(--muted);border:1px dashed var(--line-strong);border-radius:var(--radius-sm);font-size:13px}
+
+/* Replies */
+.replies{display:grid;grid-template-columns:250px minmax(0,1fr) 300px;gap:20px;align-items:start}
+.rlist{padding:12px;max-height:calc(100vh - 170px);overflow:auto;position:sticky;top:20px}
+.rlist .search{position:relative;margin-bottom:10px}
+.rlist .search .i{position:absolute;left:10px;top:10px;color:var(--muted)}
+.rlist .search input{padding-left:34px;height:36px}
+.rgroup{font-size:12px;font-weight:600;color:var(--muted);padding:10px 8px 4px}
+.ritem{display:flex;align-items:center;gap:8px;width:100%;padding:7px 8px;border:0;border-radius:7px;background:transparent;text-align:left;font-size:13px;color:var(--text-2)}
+.ritem:hover{background:var(--surface-2);color:var(--text)}
+.ritem.on{background:var(--accent-weak);color:var(--accent);font-weight:500}
+.ritem span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ritem .mark{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.ritem .mark.bad{background:var(--bad)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--line-strong);background:var(--surface);font-size:12.5px}
+.chip:hover{border-color:var(--accent);color:var(--accent)}
+.chip.fixed{background:var(--accent-weak);border-color:transparent;color:var(--accent)}
+.chip small{color:var(--muted);margin-left:3px}
+.verr{color:var(--bad);font-size:13px;min-height:20px}
+
+/* Save bar and toast */
+.savebar{position:fixed;left:50%;bottom:20px;transform:translateX(calc(-50% + 116px));z-index:20;display:flex;align-items:center;gap:14px;padding:10px 10px 10px 18px;border-radius:14px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-lg);max-width:calc(100vw - 280px)}
+.savebar .msg-text{display:flex;align-items:center;gap:8px;font-size:13.5px;min-width:0}
+.savebar .msg-text .dot{color:var(--warn)}
+.savebar .msg-text span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.savebar .err{color:var(--bad)}
+.toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:30;padding:10px 16px;border-radius:10px;background:var(--text);color:var(--bg);font-size:13.5px;box-shadow:var(--shadow-lg);max-width:calc(100vw - 40px)}
+.toast.bad{background:var(--bad);color:#fff}
+.spin{animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+@media (max-width:1180px){.replies{grid-template-columns:220px minmax(0,1fr)}.replies .phone-col{grid-column:1/-1}.split{grid-template-columns:1fr}.phone{position:static}}
+@media (max-width:980px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.proto{grid-template-columns:auto minmax(0,1fr) auto;row-gap:10px}.proto .pname-input{grid-column:2/-1}.proto .movers{grid-row:1;grid-column:3}.proto .seg{grid-column:2}.legend{grid-template-columns:1fr}}
+@media (max-width:860px){
+  .app{grid-template-columns:1fr}
+  .side{position:sticky;top:0;z-index:10;height:auto;flex-direction:row;align-items:center;gap:10px;padding:10px 12px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto}
+  .side .logo small,.side .logo>span:last-child{display:none}
+  .side .logo{flex:none}
+  .nav{display:flex;gap:4px;flex:none}
+  .nav button{height:34px;padding:0 10px;white-space:nowrap;flex:none}
+  .card-head{flex-wrap:wrap}
+  .side-foot{display:none}
+  .main{padding:20px 16px 120px}
+  .savebar{transform:translateX(-50%);max-width:calc(100vw - 24px);left:50%;bottom:12px}
+  .replies{grid-template-columns:1fr}.rlist{position:static;max-height:280px}
+  .grid-2,.option-cards{grid-template-columns:1fr}
+  .setting{flex-direction:column;gap:10px}.setting select.input{width:100%}
+  .alias{grid-template-columns:1fr auto}.alias .arrow{display:none}.alias .alias-name{grid-column:1/-1}
+  .alias-head{display:none}
+}
+@media (max-width:520px){.stats{grid-template-columns:1fr}.page-head{flex-direction:column}.step{grid-template-columns:28px minmax(0,1fr)}.step>.btn,.step>.row{grid-column:2}.savebar .msg-text span{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16.5h5"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16.5 6.5l3 3M14 9l2 2"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v6c0 4.6 3.2 7.8 7.5 9 4.3-1.2 7.5-4.4 7.5-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 1 0 17.7 17M20 4.5v7h-7"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8h.01"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 4.2 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 16.8h.01"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+</svg>
+
+<div id="auth" class="auth hidden">
+  <div class="auth-card">
+    <div class="logo"><span class="logo-mark"><svg class="i"><use href="#i-logo"/></svg></span><span>laoluo-levelup</span></div>
+    <h1 id="authTitle">登录管理后台</h1>
+    <p id="authSub">输入管理密码，继续配置你的等级机器人。</p>
+    <form id="authForm" autocomplete="on">
+      <div class="field hidden" id="codeField">
+        <label for="setupCode">首次初始化码</label>
+        <input class="input" id="setupCode" autocomplete="off" spellcheck="false" placeholder="粘贴插件日志中的初始化码">
+        <span class="hint">在 Mengka「插件管理 → 本插件 → 运行日志」中查看。只能使用一次。</span>
       </div>
-      <textarea id="replySource" class="input reply-source" rows="9" spellcheck="false" placeholder="正在读取模板…" disabled></textarea>
-    </div>
-    <div class="field">
-      <span id="replyPreviewLabel" class="reply-preview-label">私聊预览 <span class="muted">· 示例数据</span></span>
-      <pre id="replyPreview" class="reply-preview" aria-labelledby="replyPreviewLabel"></pre>
-    </div>
+      <div class="field">
+        <label for="authPassword" id="passwordLabel">管理密码</label>
+        <input class="input" id="authPassword" type="password" autocomplete="current-password" maxlength="128" required>
+        <span class="hint hidden" id="passwordHint">10–128 个字符。这是本后台专用的密码，与 Mengka、QQ 密码无关。</span>
+      </div>
+      <button class="btn primary" id="authButton" type="submit">登录</button>
+      <div class="auth-error" id="authError" role="alert"></div>
+    </form>
+    <div class="auth-foot">忘记密码？请按安装包内《管理页面访问说明.md》的「忘记密码」步骤重置。</div>
   </div>
-  <p id="tokenHint" class="template-note" role="status"></p>
-  <div id="replyTokens" class="reply-tokens"></div>
-  <div id="replyValidation" class="inline-error" role="status"></div>
 </div>
-<div id="accessPanel" class="hidden"><div class="form-grid"><div class="field full"><label for="oldPassword">当前管理密码</label><input class="input" type="password" id="oldPassword" autocomplete="current-password" maxlength="128" placeholder="用于确认本次修改"></div><div class="field"><label for="newPassword">新管理密码</label><input class="input" type="password" id="newPassword" autocomplete="new-password" maxlength="128" placeholder="至少 10 个字符"></div><div class="field"><label for="confirmPassword">确认新密码</label><input class="input" type="password" id="confirmPassword" autocomplete="new-password" maxlength="128" placeholder="再次输入新密码"></div></div><div class="notice" style="margin-top:19px"><svg><use href="#i-shield"/></svg><span>这是插件网页的管理密码，与 Mengka 管理员密码、QQ 密码相互独立。修改后其他网页会话立即退出。</span></div><div style="margin-top:17px"><button type="button" id="changePassword" class="button">更新管理密码 <svg><use href="#i-arrow"/></svg></button></div><div class="separator" style="margin:20px 0 13px"></div><div class="password-foot">首次初始化码用过后即失效。<br>管理会话有效期 8 小时，退出后需要重新登录。</div></div><div class="inline-error" id="saveError" role="alert"></div></div><footer class="savebar" id="savebar"><span class="savebar-note"><svg><use href="#i-check"/></svg>保存后，新请求即时使用新配置</span><div class="savebar-actions"><button class="button flat" type="button" id="resetConfig">恢复已保存</button><button type="submit" class="button primary" id="saveConfig">保存并生效 <svg><use href="#i-arrow"/></svg></button></div></footer></form></section><aside class="right-rail"><section class="card"><div class="guide-head"><svg><use href="#i-chat"/></svg>从一次私聊开始</div><div class="guide-body"><p class="guide-note">用户加机器人好友后，发送：</p><div class="command"><span>等级菜单</span><button type="button" class="copy" data-copy="等级菜单" aria-label="复制等级菜单"><svg><use href="#i-copy"/></svg></button></div><div class="command"><span>开始登录</span><button type="button" class="copy" data-copy="开始登录" aria-label="复制开始登录"><svg><use href="#i-copy"/></svg></button></div><div class="command"><span>立即补挂</span><button type="button" class="copy" data-copy="立即补挂" aria-label="复制立即补挂"><svg><use href="#i-copy"/></svg></button></div><div class="steps"><div class="step"><span class="step-num">01</span><div><strong>登录自己的 QQ</strong>跟随私聊提示，完成账号验证。</div></div><div class="step"><span class="step-num">02</span><div><strong>调整项目，再提交补挂</strong>发送“项目开关”查看精细设置。</div></div><div class="step"><span class="step-num">03</span><div><strong>遇到滑块，回后台验证</strong>完成后发“继续验证”核对结果。</div></div></div></div></section><section class="card flow-card"><div class="flow-title"><span class="dot live"></span>进行中的验证</div><div class="flow-number"><span id="flowCount">0</span><small>个会话</small></div><p>密码和验证码不写入插件日志。<br>超时会话自动清理。</p></section></aside></div><footer class="bottomline"><span>laoluo-levelup <b class="version">v0.3.6</b> · KEEP LEVELING UP</span><span id="updatedAt">等待同步运行状态</span></footer></main></div><div class="toast hidden" id="toast" role="status"></div>
+
+<div id="app" class="app hidden">
+  <aside class="side">
+    <div class="logo"><span class="logo-mark"><svg class="i"><use href="#i-logo"/></svg></span><span>laoluo-levelup<small>等级机器人管理后台</small></span></div>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-foot">
+      <span id="versionText"></span>
+      <button class="btn ghost" id="logout" type="button"><svg class="i sm"><use href="#i-logout"/></svg>退出登录</button>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="page-head">
+      <div><h1 id="pageTitle"></h1><p id="pageSub"></p></div>
+      <div class="head-actions">
+        <span class="badge" id="connBadge"><span class="dot"></span><span>连接中</span></span>
+        <button class="btn icon ghost" id="refresh" type="button" title="刷新状态" aria-label="刷新状态"><svg class="i" id="refreshIcon"><use href="#i-refresh"/></svg></button>
+      </div>
+    </div>
+    <div class="view" id="view"></div>
+  </main>
+  <div class="savebar hidden" id="savebar" role="region" aria-label="保存修改">
+    <div class="msg-text"><span class="dot"></span><span id="saveText">有未保存的修改</span></div>
+    <button class="btn ghost" id="discard" type="button">放弃修改</button>
+    <button class="btn primary" id="save" type="button">保存并生效</button>
+  </div>
+</div>
+<div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
 <script>
 'use strict';
-const $=id=>document.getElementById(id);let csrf='',setup=false,saved=null,dirty=false,view='robot',timer=null,toastTimer;
-const titles={robot:['机器人配置','选好机器人，其他交给 QQ 对话。','bot'],policy:['执行设置','控制验证与登录偏好，保留框架原有调度。','sliders'],projects:['项目名称模板','简称会用于私聊显示，用户也可以用简称控制项目。','grid'],replies:['指令模板','逐条编辑机器人回复，保存前可查看私聊预览。','chat'],access:['访问管理','管理独立网页入口的访问权限。','shield']};
-const syncedNames = new Set();
-let templateCatalog = [];
-let draftReplies = new Map();
-const templateToken = /\{\{([^{}\n]+)\}\}/g;
-
-function updateProjectAccounts(bots, configuredQQ) {
-  const select = $('projectAccount');
-  const value = select.value;
-  const online = bots.filter(bot => bot.online);
-  select.replaceChildren(new Option('请选择账号', ''));
-  for (const bot of online) {
-    select.add(new Option(bot.qq + ' · Pad ID ' + bot.protocol_id, bot.qq + ':' + bot.protocol_id));
-  }
-  const preferred = online.find(bot => bot.qq === configuredQQ) || online[0];
-  select.value = Array.from(select.options).some(option => option.value === value) && value
-    ? value : preferred ? preferred.qq + ':' + preferred.protocol_id : '';
-  $('syncProjects').disabled = !select.value || projectSyncing;
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const icon = (name, cls = '') => `<svg class="i ${cls}"><use href="#i-${name}"/></svg>`;
+const clone = v => JSON.parse(JSON.stringify(v));
+const TOKEN = /\{\{([^{}\n]+)\}\}/g;
+// Stable comparison: Go sorts map keys, the page may not.
+function stable(v) {
+  if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
 }
 
-function updateProjectEmpty() {
-  $('projectEmpty').classList.toggle('hidden', $('projectRows').childElementCount > 0);
+const VIEWS = {
+  overview: {nav: '概览', title: '概览', sub: '查看运行状态，按步骤完成配置。', icon: 'home', fields: []},
+  robot: {nav: '机器人', title: '机器人', sub: '选择接收用户私聊指令的 QQ 号。', icon: 'bot', fields: ['bot_qq', 'bot_protocol_id']},
+  login: {nav: '登录与验证', title: '登录与验证', sub: '决定用户能用哪些协议登录，以及遇到验证时怎么处理。', icon: 'key',
+    fields: ['login_protocols', 'linux_protocol_id', 'quick_login', 'slider_backend', 'session_minutes', 'admin_url']},
+  features: {nav: '自动登录与项目', title: '自动登录与项目', sub: '用户可用的附加功能，以及项目在私聊里显示的名称。', icon: 'layers',
+    fields: ['disable_user_auto_login', 'new_account_auto_login', 'task_aliases']},
+  replies: {nav: '回复文案', title: '回复文案', sub: '修改机器人在私聊中回复的文字。左侧选择一条，右侧实时预览。', icon: 'chat', fields: ['reply_templates']},
+  security: {nav: '安全', title: '安全', sub: '管理本后台的访问密码。', icon: 'shield', fields: []},
+};
+
+const S = {
+  csrf: '', setup: false, status: null, saved: null, baseline: null, draft: null,
+  catalog: [], byId: {}, view: 'overview', reply: 'menu', replyQuery: '',
+  aliases: [], synced: new Set(), syncing: false, saving: false, timer: null, toastTimer: null,
+};
+
+/* ---------- API ---------- */
+async function api(path, data) {
+  const options = {credentials: 'same-origin', headers: {}};
+  if (data !== undefined) {
+    options.method = 'POST';
+    options.headers = {'Content-Type': 'application/json', 'X-CSRF-Token': S.csrf};
+    options.body = JSON.stringify(data);
+  }
+  const response = await fetch('./api/' + path, options);
+  let body = {};
+  try { body = await response.json(); } catch { /* empty body */ }
+  if (!response.ok) {
+    if (response.status === 401 && path !== 'login' && path !== 'setup') showAuth(false);
+    throw new Error(body.message || '请求未完成，请稍后重试');
+  }
+  return body;
 }
 
-function addProjectRow(name = '', alias = '', official = false) {
-  const row = document.createElement('div');
-  row.className = 'project-row';
-  function field(kind, label, value, limit) {
-    const wrapper = document.createElement('label');
-    wrapper.className = 'field';
-    const caption = document.createElement('span');
-    caption.className = 'template-field-label';
-    caption.textContent = label;
-    const input = document.createElement('input');
-    input.className = 'input';
-    input.dataset.field = kind;
-    input.value = value;
-    input.autocomplete = 'off';
-    input.maxLength = limit * 2;
-    wrapper.append(caption, input);
-    row.append(wrapper);
-    return input;
+/* ---------- Config model ----------
+ * saved: the config the plugin is running with. baseline: saved, shown the way the page edits it.
+ * draft: what the administrator is editing. Saving sends the draft; dirty = draft differs from baseline. */
+function androidProtocols() { return (S.status?.protocols || []).filter(p => p.kind === 'android'); }
+function linuxProtocols() { return (S.status?.protocols || []).filter(p => p.kind === 'linux'); }
+function normalize(cfg) {
+  const c = clone(cfg);
+  c.task_aliases = c.task_aliases || {};
+  c.reply_templates = c.reply_templates || {};
+  c.new_account_auto_login = c.new_account_auto_login || '';
+  if (Array.isArray(c.login_protocols)) {
+    c.login_protocols = c.login_protocols.map(p => ({id: p.id, mode: p.mode, name: p.name || ''}));
+  } else if (androidProtocols().length) {
+    // Configs from v0.3.x have no list yet: show what users get today, so saving keeps it.
+    c.login_protocols = (S.status.login_options || []).map(o => ({id: o.id, mode: o.mode, name: ''}));
+    c.pad_protocol_id = null;
   }
-  const original = field('name', '官方原名', name, 120);
-  original.readOnly = official;
-  original.title = name;
-  original.placeholder = '例如：去日签卡打一次卡';
-  const short = field('alias', '自定义简称', alias, 24);
-  short.placeholder = '留空时显示原名';
-  const remove = document.createElement('button');
-  remove.type = 'button';
-  remove.className = 'button flat';
-  remove.textContent = official ? '清空简称' : '移除';
-  remove.addEventListener('click', () => {
-    if (official) {
-      short.value = '';
-      short.focus();
-    } else {
-      row.remove();
-    }
-    updateProjectEmpty();
-    setDirty(true);
+  return c;
+}
+function loadSaved(cfg) {
+  S.saved = cfg;
+  S.baseline = normalize(cfg);
+  S.draft = clone(S.baseline);
+  buildAliasRows();
+}
+function legacyProtocols() { return S.saved && !Array.isArray(S.saved.login_protocols); }
+function dirtyViews() {
+  if (!S.draft) return [];
+  return Object.keys(VIEWS).filter(v => VIEWS[v].fields.some(f => stable(S.draft[f]) !== stable(S.baseline[f])));
+}
+function isDirty() { return dirtyViews().length > 0; }
+function setDraft(field, value) { S.draft[field] = value; chrome(); }
+
+/* ---------- Reply templates ---------- */
+function replyText(id) {
+  const entry = S.byId[id];
+  if (!entry) return '';
+  return S.draft?.reply_templates?.[id] || entry.default;
+}
+// Renders like the plugin: fixed commands stay as words, other tokens take values or samples.
+function render(id, values = {}) {
+  const entry = S.byId[id];
+  if (!entry) return '';
+  return replyText(id).replace(TOKEN, (marker, name) => {
+    if (entry.tokens[name] === name) return name;
+    if (Object.hasOwn(values, name)) return values[name];
+    return entry.tokens[name] ?? '';
   });
-  row.append(remove);
-  $('projectRows').append(row);
-  updateProjectEmpty();
-  return original;
 }
-
-function applyProjectAliases(aliases) {
-  $('projectRows').replaceChildren();
-  const names = new Set([...syncedNames, ...Object.keys(aliases)]);
-  for (const name of names) {
-    addProjectRow(name, Object.hasOwn(aliases, name) ? aliases[name] : '', syncedNames.has(name));
+function replyProblem(entry, text) {
+  if (!text.trim() || [...text].length > 800) return '请填写 1–800 字，或恢复默认。';
+  const seen = {};
+  let unknown = '';
+  text.replace(TOKEN, (marker, name) => {
+    if (!Object.hasOwn(entry.tokens, name) && !unknown) unknown = marker;
+    seen[name] = (seen[name] || 0) + 1;
+    return '';
+  });
+  if (unknown) return '有未知的占位符：' + unknown;
+  const rest = text.replace(TOKEN, '');
+  if (rest.includes('{{') || rest.includes('}}')) return '有不完整的占位符，请检查 {{ 和 }} 是否成对。';
+  const optional = entry.optional || [];
+  const missing = Object.keys(entry.tokens).filter(n => !seen[n] && !optional.includes(n));
+  if (missing.length) return '需要保留：' + missing.map(n => '{{' + n + '}}').join('、');
+  if (entry.id === 'menu') {
+    const dup = Object.keys(seen).filter(n => seen[n] > 1);
+    if (dup.length) return '菜单里每个指令只能出现一次：' + dup.join('、');
   }
-  updateProjectEmpty();
+  return '';
 }
 
-function readProjectAliases() {
-  const aliases = Object.create(null);
-  const projectNames = new Set();
-  const usedAliases = new Set();
-  for (const row of $('projectRows').children) {
-    const name = row.querySelector('[data-field="name"]').value.trim();
-    const alias = row.querySelector('[data-field="alias"]').value.trim();
+/* ---------- Project aliases ---------- */
+function buildAliasRows() {
+  const aliases = S.draft?.task_aliases || {};
+  const names = [...new Set([...S.synced, ...Object.keys(aliases)])];
+  S.aliases = names.map(name => ({name, alias: aliases[name] || '', official: S.synced.has(name)}));
+}
+function aliasesFromRows() {
+  const out = {};
+  for (const row of S.aliases) {
+    const name = row.name.trim(), alias = row.alias.trim();
+    if (name && alias) out[name] = alias;
+  }
+  return out;
+}
+function aliasProblem() {
+  const names = new Set(), used = new Set();
+  for (const row of S.aliases) {
+    const name = row.name.trim(), alias = row.alias.trim();
     if (!name && !alias) continue;
-    if (!name) throw Error('请填写简称对应的官方原名');
-    if (projectNames.has(name)) throw Error('官方项目「' + name + '」已添加，请合并重复行');
-    projectNames.add(name);
+    if (!name) return '有简称还没有填写对应的官方原名。';
+    if (names.has(name)) return '官方项目「' + name + '」重复添加了，请合并。';
+    names.add(name);
     if (!alias) continue;
-    if ([...name].length > 120 || [...alias].length > 24) throw Error('官方原名最多 120 字，简称最多 24 字');
-    if (usedAliases.has(alias)) throw Error('简称「' + alias + '」已被其他项目使用');
-    aliases[name] = alias;
-    usedAliases.add(alias);
+    if ([...name].length > 120 || [...alias].length > 24) return '官方原名最多 120 字，简称最多 24 字。';
+    if (used.has(alias)) return '简称「' + alias + '」被多个项目使用。';
+    used.add(alias);
   }
-  for (const [name, alias] of Object.entries(aliases)) {
-    if (alias !== name && projectNames.has(alias)) throw Error('简称「' + alias + '」与其他项目原名冲突');
+  for (const row of S.aliases) {
+    const name = row.name.trim(), alias = row.alias.trim();
+    if (alias && alias !== name && names.has(alias)) return '简称「' + alias + '」和另一个项目的原名相同。';
   }
-  return aliases;
+  return '';
 }
 
-let projectSyncing = false;
-$('addProject').addEventListener('click', () => {
-  addProjectRow().focus();
-  setDirty(true);
+/* ---------- Helpers for status ---------- */
+function bots() { return S.status?.bots || []; }
+function selectedBot(cfg = S.draft) {
+  if (!cfg || !cfg.bot_qq) return null;
+  const same = bots().filter(b => b.qq === cfg.bot_qq);
+  if (cfg.bot_protocol_id !== null && cfg.bot_protocol_id !== undefined) return same.find(b => b.protocol_id === cfg.bot_protocol_id) || null;
+  return same.length === 1 ? same[0] : null;
+}
+function botName(b) { return b ? (b.nickname || 'QQ ' + b.qq) : '等级机器人'; }
+function protocolLabel(id) {
+  const p = (S.status?.protocols || []).find(x => x.id === id);
+  return p ? p.label : '协议 ' + id;
+}
+function openOptions(cfg = S.draft) {
+  // The protocols users would see, in order: open, still enabled and allowed in that mode.
+  const list = Array.isArray(cfg?.login_protocols) ? cfg.login_protocols : [];
+  return list.map(lp => {
+    const p = androidProtocols().find(x => x.id === lp.id);
+    if (!p || (lp.mode === 'nt' ? !p.nt : !p.wt)) return null;
+    return {id: lp.id, mode: lp.mode, label: lp.name || p.label};
+  }).filter(Boolean);
+}
+
+/* ---------- Chrome: nav, header, save bar ---------- */
+function chrome() {
+  const dirty = dirtyViews();
+  $('nav').innerHTML = Object.entries(VIEWS).map(([key, v]) =>
+    `<button type="button" data-view="${key}" class="${S.view === key ? 'active' : ''}">${icon(v.icon)}<span class="grow">${v.nav}</span>${dirty.includes(key) ? '<span class="mark" title="有未保存的修改"></span>' : ''}</button>`).join('');
+  $('pageTitle').textContent = VIEWS[S.view].title;
+  $('pageSub').textContent = VIEWS[S.view].sub;
+  const ready = S.status?.ready;
+  const badge = $('connBadge');
+  badge.className = 'badge ' + (ready ? 'ok' : 'warn');
+  badge.lastElementChild.textContent = ready ? '框架已连接' : (S.status?.note || '等待框架连接');
+  $('versionText').textContent = S.status ? 'v' + S.status.version : '';
+  $('savebar').classList.toggle('hidden', !dirty.length);
+  if (dirty.length && !$('saveText').classList.contains('err')) {
+    $('saveText').textContent = '有未保存的修改：' + dirty.map(v => VIEWS[v].nav).join('、');
+  }
+}
+function saveError(message) {
+  const el = $('saveText');
+  el.classList.toggle('err', Boolean(message));
+  if (message) el.textContent = message;
+  chrome();
+}
+function toast(text, bad = false) {
+  clearTimeout(S.toastTimer);
+  const el = $('toast');
+  el.textContent = text;
+  el.className = 'toast' + (bad ? ' bad' : '');
+  S.toastTimer = setTimeout(() => el.classList.add('hidden'), bad ? 6000 : 3000);
+}
+function go(view) {
+  S.view = view;
+  chrome();
+  renderView();
+  window.scrollTo({top: 0});
+}
+
+/* ---------- Shared view pieces ---------- */
+function phone(messages, caption = '') {
+  const b = selectedBot();
+  return `<div class="phone" aria-label="私聊预览">
+    <div class="phone-head"><span class="avatar">${icon('bot')}</span><div><b>${esc(botName(b))}</b><small>QQ 好友私聊 · 预览</small></div></div>
+    <div class="phone-body">${messages.map(m => `<div class="msg ${m.me ? 'me' : 'bot'}"><div class="bubble">${esc(m.text)}</div></div>`).join('')}</div>
+    ${caption ? `<div class="phone-cap">${esc(caption)}</div>` : ''}
+  </div>`;
+}
+function card(title, desc, body, extra = '') {
+  return `<section class="card"><div class="card-head"><div><h2>${title}</h2>${desc ? `<p>${desc}</p>` : ''}</div>${extra}</div><div class="card-body">${body}</div></section>`;
+}
+function switchHTML(bind, checked, label, extra = '') {
+  return `<label class="switch"><input type="checkbox" data-bind="${bind}" ${checked ? 'checked' : ''} aria-label="${esc(label)}" ${extra}><span></span></label>`;
+}
+
+/* ---------- Overview ---------- */
+function viewOverview() {
+  const st = S.status || {};
+  const saved = S.baseline || {};
+  const savedBot = selectedBot(saved);
+  const opts = openOptions(saved);
+  const botDone = st.bot_state === 'online';
+  const protoDone = opts.length > 0 && !legacyProtocols();
+  const botDesc = !saved.bot_qq ? '还没有选择机器人。用户需要添加这个 QQ 为好友，才能在私聊里使用指令。'
+    : st.bot_state === 'online' ? `当前机器人：${esc(botName(savedBot))}（${saved.bot_qq}），在线。`
+    : st.bot_state === 'offline' ? `机器人 ${saved.bot_qq} 目前离线，用户发消息不会有回复。请先在 Mengka 后台登录它。`
+    : st.bot_state === 'missing' ? `框架里找不到机器人 ${saved.bot_qq}，请重新选择。` : '暂时无法确认机器人状态。';
+  const protoDesc = legacyProtocols() && opts.length ? `沿用旧版默认，当前开放 ${opts.length} 个协议。请确认一次并保存。`
+    : opts.length ? `已开放 ${opts.length} 个：${esc(opts.map(o => o.label + '（' + o.mode.toUpperCase() + '）').join('、'))}。`
+    : '还没有开放任何协议，用户发送“开始登录”会提示暂未开放。';
+  const sliderDesc = saved.slider_backend ? '滑块验证：提示用户到 Mengka 后台完成。'
+    : '滑块验证：把官方验证链接私聊发给用户。需要 Mengka 已配置公网地址（<code>MENGKA_PUBLIC_URL</code>）。';
+  const steps = [
+    {state: botDone ? 'done' : 'todo', title: '选择机器人', desc: botDesc, go: 'robot', action: botDone ? '修改' : '去选择'},
+    {state: protoDone ? 'done' : (opts.length ? 'attention' : 'todo'), title: '开放登录协议', desc: protoDesc, go: 'login', action: protoDone ? '修改' : '去设置'},
+    {state: 'done', title: '确认验证方式', tag: '可选', desc: sliderDesc, go: 'login', action: '查看'},
+    {state: botDone && opts.length ? 'todo' : '', title: '告诉用户怎么用', desc: '让用户添加机器人为好友，然后私聊发送 <b>等级菜单</b>。', copy: '等级菜单'},
+  ];
+  const required = [botDone, protoDone];
+  const done = required.filter(Boolean).length;
+  const stepHTML = steps.map((s, i) => `<div class="step ${s.state}">
+      <span class="step-n">${s.state === 'done' ? icon('check', 'sm') : i + 1}</span>
+      <div><div class="t">${s.title}${s.tag ? `<span class="badge">${s.tag}</span>` : ''}</div><div class="d">${s.desc}</div></div>
+      ${s.go ? `<button type="button" class="btn sm" data-act="go" data-to="${s.go}">${s.action}</button>`
+        : `<button type="button" class="btn sm" data-act="copy" data-text="${esc(s.copy)}">${icon('copy', 'sm')}复制指令</button>`}
+    </div>`).join('');
+  const botState = {online: ['ok', '在线'], offline: ['bad', '离线'], missing: ['bad', '未找到'], unconfigured: ['', '未设置'], unknown: ['warn', '未知']}[st.bot_state] || ['warn', '未知'];
+  const stats = `<div class="stats">
+    <div class="card stat"><div class="k">${icon('bot', 'sm')}机器人</div><div class="v">${saved.bot_qq ? esc(botName(savedBot)) : '未设置'}</div><div class="s"><span class="badge ${botState[0]}"><span class="dot"></span>${botState[1]}</span></div></div>
+    <div class="card stat"><div class="k">${icon('key', 'sm')}开放的登录协议</div><div class="v">${opts.length} 个</div><div class="s">${opts.length ? esc(opts.map(o => o.label).join('、')) : '用户暂时无法自助登录'}</div></div>
+    <div class="card stat"><div class="k">${icon('user', 'sm')}框架账号</div><div class="v">${st.account_count ?? '—'} 个</div><div class="s">包括机器人和用户的 QQ 实例</div></div>
+    <div class="card stat"><div class="k">${icon('shield', 'sm')}进行中的验证</div><div class="v">${st.active_sessions || 0} 个</div><div class="s">超时会话会自动清理</div></div>
+  </div>`;
+  const howto = `<ol class="howto">
+    <li><span>用户添加机器人为 QQ 好友，私聊发送 <b>等级菜单</b>。</span></li>
+    <li><span>发送 <b>开始登录</b>，选择协议并发送 QQ 密码，按提示完成验证。</span></li>
+    <li><span>登录成功后，用 <b>项目开关</b> 选择要做的等级项目，发送 <b>立即补挂</b> 执行。</span></li>
+    <li><span>每个人只能操作自己正在私聊的那个 QQ。插件不保存密码和验证码。</span></li>
+  </ol>`;
+  return `${isDirty() ? `<div class="notice warn">${icon('alert')}<span>有修改还没保存。概览显示的是插件当前正在使用的配置。</span></div>` : ''}
+    ${card('配置进度', '完成前两步，用户就可以开始使用。', `<div class="steps">${stepHTML}</div>`,
+      `<div class="progress"><span class="bar"><i style="width:${done * 50}%"></i></span>${done}/2 必需步骤</div>`)}
+    ${stats}
+    <div class="split">
+      ${card('用户怎么使用', '', howto)}
+      ${phone([{me: true, text: '等级菜单'}, {text: S.catalog.length ? render('menu') : '…'}], '这是用户发送“等级菜单”后收到的回复，可在「回复文案」中修改。')}
+    </div>`;
+}
+
+/* ---------- Robot ---------- */
+function viewRobot() {
+  const d = S.draft, list = bots(), active = S.status?.active_sessions || 0;
+  const current = selectedBot();
+  const missing = d.bot_qq && !current;
+  const cards = list.map(b => {
+    const on = current && current.qq === b.qq && current.protocol_id === b.protocol_id;
+    const canPick = b.online || on;
+    return `<button type="button" class="choice ${on ? 'on' : ''}" data-act="pick-bot" data-qq="${b.qq}" data-pid="${b.protocol_id}" ${canPick ? '' : 'disabled'} aria-pressed="${on}">
+      <span class="avatar ${b.online ? '' : 'muted'}">${icon('user')}</span>
+      <span style="min-width:0"><div class="name">${esc(b.nickname || b.qq)}</div>
+        <div class="meta">QQ ${b.qq}<br>${esc(b.label)} · ${esc(b.mode)} 登录</div>
+        <div class="badges"><span class="badge ${b.online ? 'ok' : ''}"><span class="dot"></span>${b.online ? '在线' : '离线，不可选'}</span></div></span>
+      <span class="tick">${icon('check')}</span>
+    </button>`;
+  }).join('');
+  const paused = !d.bot_qq;
+  const pause = `<button type="button" class="choice ${paused ? 'on' : ''}" data-act="pick-bot" data-qq="0" data-pid="" aria-pressed="${paused}">
+      <span class="avatar muted">${icon('pause')}</span>
+      <span><div class="name">暂不启用</div><div class="meta">机器人不响应任何私聊指令，后台仍可配置。</div></span>
+      <span class="tick">${icon('check')}</span></button>`;
+  const body = `
+    ${missing ? `<div class="notice warn">${icon('alert')}<span>当前配置的机器人 ${d.bot_qq} 在框架中没有找到${d.bot_protocol_id !== null ? '（协议 ID ' + d.bot_protocol_id + '）' : ''}，请重新选择。</span></div>` : ''}
+    ${list.length ? `<div class="choices">${cards}${pause}</div>`
+      : `<div class="empty">框架里还没有手机或平板 QQ 账号。请先到 Mengka 后台登录一个 QQ，再回来刷新。</div><div class="choices">${pause}</div>`}
+    <div class="notice accent">${icon('info')}<span>机器人可以是任意在线的手机或平板 QQ（NT、WT 均可）。它只处理好友私聊，用户只能操作自己的 QQ。
+      ${active ? `<br>当前有 <b>${active}</b> 个用户正在验证，需等他们完成或超时后才能更换机器人。` : ''}</span></div>`;
+  return card('选择机器人', '用户添加这个 QQ 为好友后，在私聊里发送指令。只能选择在线的账号。', body);
+}
+
+/* ---------- Login & verification ---------- */
+function loginPreview() {
+  const opts = openOptions();
+  let msgs;
+  if (!opts.length) msgs = [{text: render('login_no_protocol')}];
+  else if (opts.length === 1) msgs = [{text: render('pad_start')}, {text: render('pad_password')}];
+  else {
+    const rows = opts.map((o, i) => render('login_protocol_row', {'序号': String(i + 1), '协议名称': o.label, '登录方式': o.mode.toUpperCase()}));
+    msgs = [{text: render('login_choose_protocol', {'协议列表': rows.join('\n')})}, {me: true, text: '1'},
+      {text: render('login_protocol_selected', {'协议名称': opts[0].label, '登录方式': opts[0].mode.toUpperCase()})}];
+  }
+  return phone([{me: true, text: '开始登录'}, ...msgs], opts.length > 1 ? '开放多个协议时，用户回复序号选择。顺序和这里一致。' : '只开放一个协议时，直接请用户发送密码。');
+}
+function viewLogin() {
+  const d = S.draft;
+  const android = androidProtocols();
+  const list = Array.isArray(d.login_protocols) ? d.login_protocols : null;
+  let protoBody;
+  if (!list) {
+    protoBody = `<div class="empty">暂时读取不到框架的协议列表。请确认框架已连接后点右上角刷新。</div>`;
+  } else {
+    const open = list.map(lp => ({lp, p: android.find(x => x.id === lp.id)}));
+    const closed = android.filter(p => !list.some(lp => lp.id === p.id)).map(p => ({lp: null, p}));
+    const rows = [...open, ...closed].map(({lp, p}, index) => {
+      if (!p) {
+        return `<div class="proto"><span></span><div><div class="pname">协议 ID ${lp.id}</div><div class="pmeta">框架中已停用或不存在，用户不会看到它</div></div><span></span><span></span>
+          <button type="button" class="btn sm danger" data-act="proto-toggle" data-id="${lp.id}">移除</button></div>`;
+      }
+      const isOpen = Boolean(lp);
+      const mode = lp ? lp.mode : p.default_mode;
+      const modeBtn = (m, allowed) => `<button type="button" data-act="proto-mode" data-id="${p.id}" data-mode="${m}" class="${isOpen && mode === m ? 'on' : ''}" ${allowed && isOpen ? '' : 'disabled'} title="${allowed ? m.toUpperCase() + ' 登录' : '该版本不支持 ' + m.toUpperCase() + ' 登录'}">${m.toUpperCase()}</button>`;
+      return `<div class="proto ${isOpen ? '' : 'off'}">
+        <label class="switch"><input type="checkbox" data-act="proto-toggle" data-id="${p.id}" ${isOpen ? 'checked' : ''} aria-label="开放 ${esc(p.label)}"><span></span></label>
+        <div><div class="pname">${isOpen ? `<span class="order">${index + 1}</span>` : ''}${esc(p.label)}</div>
+          <div class="pmeta">${p.pad ? '平板' : '手机'} · 协议 ID ${p.id}${p.nt ? '' : ' · 仅支持 WT'}${!p.pad ? ' · 会与用户手机 QQ 互相顶号' : ''}</div></div>
+        <div class="seg" role="group" aria-label="登录方式">${modeBtn('nt', p.nt)}${modeBtn('wt', p.wt)}</div>
+        <input class="input pname-input" data-act="proto-name" data-id="${p.id}" maxlength="24" value="${esc(lp?.name || '')}" placeholder="显示名称（默认：${esc(p.label)}）" ${isOpen ? '' : 'disabled'} aria-label="${esc(p.label)} 的显示名称">
+        <div class="movers">${isOpen ? `<button type="button" class="btn icon ghost" data-act="proto-move" data-id="${p.id}" data-dir="-1" ${index === 0 ? 'disabled' : ''} aria-label="上移">${icon('up')}</button><button type="button" class="btn icon ghost" data-act="proto-move" data-id="${p.id}" data-dir="1" ${index === open.length - 1 ? 'disabled' : ''} aria-label="下移">${icon('down')}</button>` : ''}</div>
+      </div>`;
+    }).join('');
+    protoBody = `${legacyProtocols() ? `<div class="notice warn">${icon('alert')}<span>这是从旧版本沿用的默认设置：开放全部平板协议。确认无误后保存一次即可固定下来。</span></div>` : ''}
+      ${android.length ? `<div class="protos">${rows}</div>` : '<div class="empty">框架没有返回已启用的手机或平板协议。</div>'}
+      <div class="legend">
+        <div><b>NT / WT 是什么？</b>QQ 的两种登录方式。部分版本只支持 WT（如 QQ 9.3.90、TIM 4.1.0），不支持的选项会变灰。</div>
+        <div><b>平板还是手机？</b>平板协议不会把用户自己的手机 QQ 挤下线，一般优先开放平板。</div>
+        <div><b>同一端只能有一个</b>用户已有同一端（如平板）的其他协议在线时，会提示他先下线。</div>
+      </div>`;
+  }
+  const slider = (value, title, desc, recommended) => `<button type="button" class="choice ${d.slider_backend === value ? 'on' : ''}" data-act="set" data-field="slider_backend" data-value="${value}" aria-pressed="${d.slider_backend === value}">
+      <span><div class="name">${title}${recommended ? ' <span class="badge accent">推荐</span>' : ''}</div><div class="meta">${desc}</div></span><span class="tick">${icon('check')}</span></button>`;
+  const minutes = [5, 10, 15, 20, 30];
+  if (!minutes.includes(d.session_minutes)) minutes.push(d.session_minutes);
+  const httpsPage = location.protocol === 'https:';
+  const verifyBody = `
+    <div><div class="label" style="margin-bottom:8px">遇到滑块验证时</div>
+      <div class="option-cards">
+        ${slider(false, '私聊发送验证链接', '用户点开 Mengka 官方验证页完成滑块，登录自动继续。需要 Mengka 已设置公网地址 <code>MENGKA_PUBLIC_URL</code>。', true)}
+        ${slider(true, '到 Mengka 后台完成', '提示用户（或管理员）到 Mengka 后台完成滑块，再发送“继续验证”。')}
+      </div></div>
+    <div class="grid-2">
+      <div class="field"><label for="sessionMinutes">验证会话有效期</label>
+        <select class="input" id="sessionMinutes" data-bind="session_minutes" data-type="num">${minutes.sort((a, b) => a - b).map(m => `<option value="${m}" ${m === d.session_minutes ? 'selected' : ''}>${m} 分钟</option>`).join('')}</select>
+        <span class="hint">用户超过这个时间没完成验证，需要重新开始。</span></div>
+      <div class="field"><label for="adminURL">Mengka 后台地址 <span class="hint">（可选）</span></label>
+        <div class="row"><input class="input" id="adminURL" type="url" data-bind="admin_url" value="${esc(d.admin_url)}" placeholder="https://你的 Mengka 域名" spellcheck="false">
+          ${httpsPage && d.admin_url !== location.origin ? `<button type="button" class="btn sm" data-act="set" data-field="admin_url" data-value="${esc(JSON.stringify(location.origin))}">用当前域名</button>` : ''}</div>
+        <span class="hint">需要到后台处理验证时，机器人会把这个地址发给用户。留空则不附带。</span></div>
+    </div>`;
+  const linuxOpts = linuxProtocols();
+  const pcBody = `
+    <div class="setting"><div><div class="t">电脑免扫登录优先</div><div class="d">用户发送“电脑登录”时，先用他在线的手机 / 平板 QQ 自动授权；没成功再发二维码让他扫码。</div></div>${switchHTML('quick_login', d.quick_login, '电脑免扫登录优先')}</div>
+    <div class="setting"><div><div class="t">Linux 协议</div><div class="d">用于“电脑登录”和“电脑在线”任务。框架通常只有一个，保持自动即可。</div></div>
+      <select class="input" data-bind="linux_protocol_id" data-type="numnull" aria-label="Linux 协议"><option value="">自动选择</option>${linuxOpts.map(p => `<option value="${p.id}" ${d.linux_protocol_id === p.id ? 'selected' : ''}>${esc(p.label)}（ID ${p.id}）</option>`).join('')}
+        ${d.linux_protocol_id !== null && d.linux_protocol_id !== undefined && !linuxOpts.some(p => p.id === d.linux_protocol_id) ? `<option value="${d.linux_protocol_id}" selected>ID ${d.linux_protocol_id}（框架中不可用）</option>` : ''}</select></div>`;
+  return `<div class="split">
+      ${card('开放给用户的登录协议', '打开开关即对用户开放。用户发送“开始登录”时按这里的顺序列出，NT / WT 由你决定。', protoBody)}
+      <div id="loginPreview">${loginPreview()}</div>
+    </div>
+    ${card('验证方式', '登录时腾讯可能要求滑块、短信等验证。', verifyBody)}
+    ${card('电脑登录', '对应私聊指令“电脑登录”。', pcBody)}`;
+}
+
+/* ---------- Auto-login & projects ---------- */
+function viewFeatures() {
+  const d = S.draft;
+  const modes = [['', '不修改（使用框架设置）'], ['on', '开启'], ['off', '关闭'], ['inherit', '跟随框架默认']];
+  const autoBody = `
+    <div class="setting"><div><div class="t">允许用户自己设置自动登录</div><div class="d">用户可发送“自动登录 开启 / 关闭 / 默认”，只影响他自己的账号。关闭后这条指令会提示未开放。</div></div>
+      ${switchHTML('disable_user_auto_login', !d.disable_user_auto_login, '允许用户自己设置自动登录', 'data-type="nbool"')}</div>
+    <div class="setting"><div><div class="t">新账号的自动登录</div><div class="d">插件为用户新建 QQ 实例时顺便设置。已有账号不受影响。</div></div>
+      <select class="input" data-bind="new_account_auto_login" aria-label="新账号的自动登录">${modes.map(([v, t]) => `<option value="${v}" ${d.new_account_auto_login === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`;
+  const online = bots().filter(b => b.online);
+  const rows = S.aliases.map((row, i) => `<div class="alias">
+      <input class="input alias-name" data-act="alias" data-i="${i}" data-k="name" value="${esc(row.name)}" ${row.official ? 'readonly' : ''} placeholder="官方原名，如：去日签卡打一次卡" maxlength="240" aria-label="官方原名">
+      <span class="arrow">${icon('arrow', 'sm')}</span>
+      <input class="input" data-act="alias" data-i="${i}" data-k="alias" value="${esc(row.alias)}" placeholder="${row.official ? '不设置则显示原名' : '简称，如：日签打卡'}" maxlength="48" aria-label="简称">
+      <button type="button" class="btn icon ghost" data-act="alias-remove" data-i="${i}" title="${row.official ? '清空简称' : '删除这一行'}" aria-label="${row.official ? '清空简称' : '删除这一行'}">${icon('x')}</button>
+    </div>`).join('');
+  const problem = aliasProblem();
+  const projBody = `
+    <div class="alias-tools">
+      <div class="field"><label for="syncAccount">读取项目列表的账号</label>
+        <select class="input" id="syncAccount">${online.length ? online.map(b => `<option value="${b.qq}:${b.protocol_id}" ${selectedBot()?.qq === b.qq && selectedBot()?.protocol_id === b.protocol_id ? 'selected' : ''}>${esc(botName(b))}（${b.qq} · ${esc(b.label)}）</option>`).join('') : '<option value="">没有在线账号</option>'}</select></div>
+      <button type="button" class="btn" data-act="alias-sync" ${online.length && !S.syncing ? '' : 'disabled'}>${icon('refresh', S.syncing ? 'sm spin' : 'sm')}从 Mengka 读取项目</button>
+    </div>
+    <span class="hint">不同账号能做的项目可能不同，可以换几个账号分别读取。读不到时也可以手动添加。</span>
+    ${S.aliases.length ? `<div class="alias-list"><div class="alias alias-head"><span>官方原名</span><span></span><span>简称</span><span></span></div>${rows}</div>`
+      : '<div class="empty">还没有项目。点击上方按钮读取，或手动添加一条。</div>'}
+    <div class="row between"><button type="button" class="btn sm" data-act="alias-add">${icon('plus', 'sm')}手动添加</button><span class="verr" id="aliasError">${esc(problem)}</span></div>`;
+  return `${card('自动登录', 'Mengka 3.6.1 起，每个 QQ 实例可以单独设置断线后是否自动登录。', autoBody)}
+    ${card('项目简称', '等级项目的官方名称往往很长。可以起个简称，用户在“项目开关”里看到简称，也能用简称开关项目。', projBody)}`;
+}
+
+/* ---------- Replies ---------- */
+function replyListHTML() {
+  const q = S.replyQuery.trim().toLowerCase();
+  const groups = [];
+  for (const entry of S.catalog) {
+    if (q && !(entry.name + entry.group + entry.default + (S.draft.reply_templates[entry.id] || '')).toLowerCase().includes(q)) continue;
+    let g = groups.find(x => x.name === entry.group);
+    if (!g) groups.push(g = {name: entry.group, items: []});
+    g.items.push(entry);
+  }
+  if (!groups.length) return '<div class="empty">没有匹配的文案</div>';
+  return groups.map(g => `<div class="rgroup">${esc(g.name)}</div>` + g.items.map(entry => {
+    const custom = Object.hasOwn(S.draft.reply_templates, entry.id);
+    const bad = custom && replyProblem(entry, S.draft.reply_templates[entry.id]);
+    return `<button type="button" class="ritem ${S.reply === entry.id ? 'on' : ''}" data-act="reply-pick" data-id="${entry.id}"><span>${esc(entry.name)}</span>${bad ? '<i class="mark bad" title="有问题"></i>' : custom ? '<i class="mark" title="已修改"></i>' : ''}</button>`;
+  }).join('')).join('');
+}
+function replyPreviewHTML() {
+  const entry = S.byId[S.reply];
+  if (!entry) return '';
+  const before = {menu: '等级菜单', pad_start: '开始登录', login_choose_protocol: '开始登录', repair_submitted: '立即补挂', project_list: '项目开关', autologin_status: '自动登录'}[entry.id];
+  const msgs = before ? [{me: true, text: before}] : [];
+  msgs.push({text: render(entry.id)});
+  return phone(msgs, '占位符已替换为示例内容。');
+}
+function viewReplies() {
+  if (!S.catalog.length) return '<div class="empty">正在读取文案列表…</div>';
+  const entry = S.byId[S.reply] || S.catalog[0];
+  S.reply = entry.id;
+  const text = replyText(entry.id);
+  const names = [...new Set([...entry.default.matchAll(TOKEN)].map(m => m[1]))];
+  const custom = Object.hasOwn(S.draft.reply_templates, entry.id);
+  const optional = entry.optional || [];
+  const chips = names.map(n => `<button type="button" class="chip ${entry.tokens[n] === n ? 'fixed' : ''}" data-act="reply-token" data-name="${esc(n)}" title="插入 {{${esc(n)}}}">${esc(n)}${optional.includes(n) ? '<small>可选</small>' : ''}</button>`).join('');
+  const hint = entry.id === 'menu' ? '蓝色的是指令词，会原样显示给用户，每个保留一次；可以调整顺序、换行和其他文字。'
+    : names.length ? '花括号里的是占位符，发送时会替换成实际内容。点击下方标签可插入到光标处。' : '这条回复没有占位符，可以直接改文字。';
+  return `<div class="replies">
+    <div class="card rlist"><div class="search">${icon('search', 'sm')}<input class="input" id="replySearch" placeholder="搜索文案" value="${esc(S.replyQuery)}" aria-label="搜索文案"></div><div id="replyList">${replyListHTML()}</div></div>
+    ${card(esc(entry.name), esc(entry.group) + (custom ? ' · <span class="badge accent">已修改</span>' : ' · 默认文案'), `
+      <textarea class="input" id="replyText" spellcheck="false" aria-label="回复内容">${esc(text)}</textarea>
+      <div class="hint">${hint}</div>
+      ${names.length ? `<div class="chips">${chips}</div>` : ''}
+      <div class="row between"><span class="verr" id="replyError">${esc(replyProblem(entry, text))}</span>
+        <button type="button" class="btn sm" data-act="reply-reset" ${custom ? '' : 'disabled'}>恢复默认</button></div>`)}
+    <div class="phone-col" id="replyPreview">${replyPreviewHTML()}</div>
+  </div>`;
+}
+
+/* ---------- Security ---------- */
+function viewSecurity() {
+  const body = `
+    <div class="grid-2">
+      <div class="field" style="grid-column:1/-1;max-width:calc(50% - 8px)"><label for="pwOld">当前密码</label><input class="input" id="pwOld" type="password" autocomplete="current-password" maxlength="128"></div>
+      <div class="field"><label for="pwNew">新密码</label><input class="input" id="pwNew" type="password" autocomplete="new-password" maxlength="128" placeholder="10–128 个字符"></div>
+      <div class="field"><label for="pwConfirm">再输入一次</label><input class="input" id="pwConfirm" type="password" autocomplete="new-password" maxlength="128"></div>
+    </div>
+    <div class="row"><button type="button" class="btn primary" data-act="change-password">更新密码</button><span class="hint">更新后，其他已登录的浏览器会自动退出。</span></div>`;
+  const info = `<div class="notice accent">${icon('info')}<span>这个密码只用于登录本后台，与 Mengka 管理员密码、QQ 密码互不相关。登录状态保持 8 小时。<br>忘记密码时，按安装包内《管理页面访问说明.md》的「忘记密码」步骤重置，不会影响机器人配置和用户数据。</span></div>`;
+  return card('修改管理密码', '', body) + info;
+}
+
+/* ---------- Rendering and events ---------- */
+const RENDER = {overview: viewOverview, robot: viewRobot, login: viewLogin, features: viewFeatures, replies: viewReplies, security: viewSecurity};
+function renderView() {
+  if (!S.draft) { $('view').innerHTML = '<div class="empty">正在读取配置…</div>'; return; }
+  $('view').innerHTML = RENDER[S.view]();
+}
+function editing() {
+  const el = document.activeElement;
+  return el && $('view').contains(el) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
+}
+
+$('nav').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) go(b.dataset.view); });
+
+$('view').addEventListener('click', async e => {
+  const el = e.target.closest('[data-act]');
+  if (!el || el.disabled) return;
+  const act = el.dataset.act, d = S.draft;
+  const id = el.dataset.id !== undefined && el.dataset.id !== '' ? Number(el.dataset.id) : null;
+  switch (act) {
+    case 'go': go(el.dataset.to); return;
+    case 'copy':
+      try { await navigator.clipboard.writeText(el.dataset.text); toast('已复制：' + el.dataset.text); }
+      catch { toast('请手动复制：' + el.dataset.text); }
+      return;
+    case 'set': setDraft(el.dataset.field, JSON.parse(el.dataset.value)); renderView(); return;
+    case 'pick-bot': {
+      const qq = Number(el.dataset.qq);
+      d.bot_qq = qq;
+      d.bot_protocol_id = qq ? Number(el.dataset.pid) : null;
+      chrome(); renderView(); return;
+    }
+    case 'proto-toggle': {
+      if (el.tagName === 'INPUT') return; // handled on change
+      d.login_protocols = d.login_protocols.filter(lp => lp.id !== id);
+      chrome(); renderView(); return;
+    }
+    case 'proto-mode': {
+      const lp = d.login_protocols.find(x => x.id === id);
+      if (lp) lp.mode = el.dataset.mode;
+      chrome(); renderView(); return;
+    }
+    case 'proto-move': {
+      const list = d.login_protocols, i = list.findIndex(x => x.id === id), j = i + Number(el.dataset.dir);
+      if (i < 0 || j < 0 || j >= list.length) return;
+      [list[i], list[j]] = [list[j], list[i]];
+      chrome(); renderView(); return;
+    }
+    case 'alias-add':
+      S.aliases.push({name: '', alias: '', official: false});
+      renderView();
+      $('view').querySelector(`[data-act="alias"][data-i="${S.aliases.length - 1}"][data-k="name"]`)?.focus();
+      return;
+    case 'alias-remove': {
+      const i = Number(el.dataset.i);
+      if (S.aliases[i].official) S.aliases[i].alias = ''; else S.aliases.splice(i, 1);
+      d.task_aliases = aliasesFromRows();
+      chrome(); renderView(); return;
+    }
+    case 'alias-sync': return syncProjects();
+    case 'reply-pick': S.reply = el.dataset.id; renderView(); return;
+    case 'reply-token': {
+      const area = $('replyText');
+      area.setRangeText('{{' + el.dataset.name + '}}', area.selectionStart, area.selectionEnd, 'end');
+      area.focus();
+      area.dispatchEvent(new Event('input', {bubbles: true}));
+      return;
+    }
+    case 'reply-reset': {
+      delete d.reply_templates[S.reply];
+      chrome(); renderView(); return;
+    }
+    case 'change-password': return changePassword(el);
+  }
 });
-$('projectAccount').addEventListener('change', () => {
-  $('syncProjects').disabled = !$('projectAccount').value || projectSyncing;
+
+$('view').addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.act === 'proto-toggle') {
+    const id = Number(el.dataset.id), d = S.draft;
+    if (el.checked) {
+      const p = androidProtocols().find(x => x.id === id);
+      if (p && !d.login_protocols.some(lp => lp.id === id)) d.login_protocols.push({id, mode: p.default_mode, name: ''});
+    } else {
+      d.login_protocols = d.login_protocols.filter(lp => lp.id !== id);
+    }
+    chrome(); renderView();
+    return;
+  }
+  if (el.dataset.bind && (el.type === 'checkbox' || el.tagName === 'SELECT')) bindValue(el);
 });
-$('syncProjects').addEventListener('click', async () => {
-  const [qq, protocol_id] = $('projectAccount').value.split(':').map(Number);
-  if (!qq) return;
-  projectSyncing = true;
-  $('syncProjects').disabled = true;
-  $('catalogNote').textContent = '正在通过 Mengka 官方 API 读取项目…';
+
+$('view').addEventListener('input', e => {
+  const el = e.target;
+  if (el.dataset.bind && el.type !== 'checkbox' && el.tagName !== 'SELECT') { bindValue(el); return; }
+  const d = S.draft;
+  if (el.dataset.act === 'proto-name') {
+    const lp = d.login_protocols.find(x => x.id === Number(el.dataset.id));
+    if (lp) lp.name = el.value.trim();
+    chrome();
+    $('loginPreview').innerHTML = loginPreview();
+    return;
+  }
+  if (el.dataset.act === 'alias') {
+    S.aliases[Number(el.dataset.i)][el.dataset.k] = el.value;
+    d.task_aliases = aliasesFromRows();
+    $('aliasError').textContent = aliasProblem();
+    chrome();
+    return;
+  }
+  if (el.id === 'replySearch') { S.replyQuery = el.value; $('replyList').innerHTML = replyListHTML(); return; }
+  if (el.id === 'replyText') {
+    const entry = S.byId[S.reply];
+    if (el.value === entry.default) delete d.reply_templates[entry.id];
+    else d.reply_templates[entry.id] = el.value;
+    $('replyError').textContent = replyProblem(entry, el.value);
+    $('replyList').innerHTML = replyListHTML();
+    $('replyPreview').innerHTML = replyPreviewHTML();
+    const reset = $('view').querySelector('[data-act="reply-reset"]');
+    if (reset) reset.disabled = !Object.hasOwn(d.reply_templates, entry.id);
+    chrome();
+  }
+});
+
+function bindValue(el) {
+  const type = el.dataset.type;
+  let v = el.type === 'checkbox' ? el.checked : el.value;
+  if (type === 'nbool') v = !v;
+  else if (type === 'num') v = Number(v);
+  else if (type === 'numnull') v = v === '' ? null : Number(v);
+  else if (typeof v === 'string' && el.dataset.bind === 'admin_url') v = v.trim();
+  setDraft(el.dataset.bind, v);
+}
+
+/* ---------- Actions ---------- */
+async function syncProjects() {
+  const value = $('syncAccount')?.value;
+  if (!value) return;
+  const [qq, protocol_id] = value.split(':').map(Number);
+  S.syncing = true; renderView();
   try {
     const {names} = await api('project-catalog', {qq, protocol_id});
-    // Keep edits in progress and merge names from accounts with different available projects.
-    const visible = new Set(Array.from($('projectRows').querySelectorAll('[data-field="name"]'), input => input.value.trim()));
+    const have = new Set(S.aliases.map(r => r.name.trim()));
     for (const name of names) {
-      syncedNames.add(name);
-      if (!visible.has(name)) addProjectRow(name, '', true);
+      S.synced.add(name);
+      const row = S.aliases.find(r => r.name.trim() === name);
+      if (row) row.official = true;
+      else if (!have.has(name)) S.aliases.push({name, alias: '', official: true});
     }
-    $('catalogNote').textContent = names.length
-      ? '此账号返回 ' + names.length + ' 个项目。填写简称后，点击「保存并生效」。'
-      : '此账号当前没有可用项目。可更换账号同步，或手动添加映射。';
+    toast(names.length ? `读取到 ${names.length} 个项目。填好简称后记得保存。` : '这个账号目前没有可用项目，可以换一个账号试试。');
   } catch (error) {
-    $('catalogNote').textContent = error.message;
     toast(error.message, true);
   } finally {
-    projectSyncing = false;
-    $('syncProjects').disabled = !$('projectAccount').value;
+    S.syncing = false; renderView();
   }
-});
-
-function currentReply() {
-  return templateCatalog.find(entry => entry.id === $('replyChoice').value);
 }
-
-function updateReplyPreview() {
-  const entry = currentReply();
-  if (!entry) return;
-  const text = $('replySource').value;
-  const seen = new Map();
-  const invalid = new Set();
-  $('replyPreview').textContent = text.replace(templateToken, (marker, name) => {
-    seen.set(name, (seen.get(name) || 0) + 1);
-    if (Object.hasOwn(entry.tokens, name)) return entry.tokens[name];
-    invalid.add(marker);
-    return marker;
-  });
-  const missing = Object.keys(entry.tokens).filter(name => !seen.has(name));
-  const extra = entry.id === 'menu' && Object.keys(entry.tokens).filter(name => seen.get(name) > 1);
-  const rest = text.replace(templateToken, '');
-  let warning = '';
-  if (invalid.size) warning = '未知占位符：' + [...invalid].join('、');
-  else if (rest.includes('{{') || rest.includes('}}')) warning = '有未写完整的占位符';
-  else if (missing.length) warning = '请补回占位符：' + missing.join('、');
-  else if (extra && extra.length) warning = '每个菜单指令只需保留一次：' + extra.join('、');
-  else if (!text.trim() || [...text].length > 800) warning = '请输入 1–800 字，或恢复本条默认';
-  $('replyValidation').textContent = warning;
-  $('replyValidation').classList.toggle('show', Boolean(warning));
-}
-
-function showReply() {
-  const entry = currentReply();
-  if (!entry) return;
-  const source = $('replySource');
-  source.disabled = false;
-  source.value = draftReplies.get(entry.id) ?? entry.default;
-  $('resetReply').disabled = !draftReplies.has(entry.id);
-  $('replyTokens').replaceChildren();
-  // The backend catalog provides values from synthetic examples and fixed trigger words.
-  const names = [...new Set(Array.from(entry.default.matchAll(templateToken), match => match[1]))];
-  $('tokenHint').textContent = entry.id === 'menu'
-    ? '六个指令词保持固定，可调整顺序、分隔符和其他文案。点击下方指令可插回占位符。'
-    : names.length ? '点击占位符可插入到光标位置，预览会替换为示例内容。' : '这条回复可直接编辑文案。';
-  for (const name of names) {
-    const fixed = entry.tokens[name] === name;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'button';
-    button.dataset.fixed = fixed;
-    button.textContent = name;
-    button.title = '插入 {{' + name + '}}';
-    button.addEventListener('click', () => {
-      source.setRangeText('{{' + name + '}}', source.selectionStart, source.selectionEnd, 'end');
-      source.focus();
-      source.dispatchEvent(new Event('input', {bubbles: true}));
-    });
-    $('replyTokens').append(button);
-  }
-  updateReplyPreview();
-}
-
-function selectReplyGroup() {
-  $('replyChoice').replaceChildren(...templateCatalog
-    .filter(entry => entry.group === $('replyGroup').value)
-    .map(entry => new Option(entry.name, entry.id)));
-  showReply();
-}
-
-function initReplyCatalog(catalog) {
-  templateCatalog = catalog;
-  const groups = [...new Set(catalog.map(entry => entry.group))];
-  $('replyGroup').replaceChildren(...groups.map(group => new Option(group, group)));
-  selectReplyGroup();
-}
-
-$('replyGroup').addEventListener('change', selectReplyGroup);
-$('replyChoice').addEventListener('change', showReply);
-$('replySource').addEventListener('input', () => {
-  const entry = currentReply();
-  if (!entry) return;
-  const text = $('replySource').value;
-  if (text === entry.default) draftReplies.delete(entry.id);
-  else draftReplies.set(entry.id, text);
-  $('resetReply').disabled = !draftReplies.has(entry.id);
-  updateReplyPreview();
-});
-$('resetReply').addEventListener('click', () => {
-  const entry = currentReply();
-  if (!entry) return;
-  draftReplies.delete(entry.id);
-  showReply();
-  setDirty(true);
-});
-
-function toast(text,bad=false){clearTimeout(toastTimer);$('toast').textContent=text;$('toast').className='toast'+(bad?' bad':'');toastTimer=setTimeout(()=>$('toast').classList.add('hidden'),5000)}
-async function api(path,data){const response=await fetch('./api/'+path,{method:data===undefined?'GET':'POST',headers:data===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:data===undefined?undefined:JSON.stringify(data),credentials:'same-origin'});const result=await response.json();if(!response.ok){if(response.status===401)showAuth();throw Error(result.message||'请求未完成，请重试')}return result}
-function showAuth(){clearInterval(timer);saved=null;syncedNames.clear();setDirty(false);$('app').classList.add('hidden');$('auth').classList.remove('hidden');csrf=''}
-function showApp(){ $('auth').classList.add('hidden');$('app').classList.remove('hidden');clearInterval(timer);timer=setInterval(()=>refresh(false).catch(()=>{}),15000)}
-function setDirty(value){dirty=value;$('saveState').textContent=value?'有未保存修改':'已同步配置';$('saveState').classList.toggle('dirty',value);$('saveError').classList.remove('show')}
-function switchView(next){view=next;$('saveError').classList.remove('show');for(const name of Object.keys(titles))$(name+'Panel').classList.toggle('hidden',name!==next);document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===next));$('panelTitle').textContent=titles[next][0];$('panelSub').textContent=titles[next][1];$('panelIcon').querySelector('use').setAttribute('href','#i-'+titles[next][2]);$('savebar').classList.toggle('hidden',next==='access');$('saveState').classList.toggle('hidden',next==='access')}
-function applyConfig(c){$('botQQ').value=c.bot_qq||'';$('botPID').value=c.bot_protocol_id===null||c.bot_protocol_id===undefined?'':String(c.bot_protocol_id);$('padPID').value=c.pad_protocol_id===null||c.pad_protocol_id===undefined?'':String(c.pad_protocol_id);$('linuxPID').value=c.linux_protocol_id===null||c.linux_protocol_id===undefined?'':String(c.linux_protocol_id);$('quickLogin').checked=!!c.quick_login;const value=String(c.session_minutes||15);if(!Array.from($('sessionMinutes').options).some(o=>o.value===value))$('sessionMinutes').add(new Option(value+' 分钟',value));$('sessionMinutes').value=value;$('adminURL').value=c.admin_url||(window.location.protocol==='https:'?window.location.origin:'');
-  applyProjectAliases(c.task_aliases || {});
-  draftReplies = new Map(Object.entries(c.reply_templates || {}));
-  showReply();
-  setDirty(false)}
-function updateOptions(id,rows,type,label){const select=$(id),value=select.value;select.replaceChildren(new Option(label,''));rows.filter(p=>p.type===type).forEach(p=>select.add(new Option(type.toUpperCase()+' · ID '+p.id+(p.version?' · '+p.version:''),String(p.id))));if(value&&!Array.from(select.options).some(o=>o.value===value))select.add(new Option('当前配置 · ID '+value,value));select.value=value}
-async function refresh(show=true){if(show)$('refreshIcon').classList.add('spinner');try{const r=await api('status');document.querySelectorAll('.version').forEach(el=>el.textContent='v'+r.version);$('ipcDot').classList.toggle('live',r.ready);$('ipcText').textContent=r.ready?'框架已连接':r.note||'等待框架连接';const stateNames={online:'已在线，可以接收等级指令',offline:'机器人离线，请先在后台登录',missing:'未找到匹配的 Pad 实例',unconfigured:'选择一个已在线的 Pad 账号',unknown:'暂时无法确认在线状态'};$('botValue').textContent=r.config.bot_qq||'未设置';$('botState').textContent=stateNames[r.bot_state]||'状态待确认';$('accountCount').textContent=r.account_count===undefined?'—':r.account_count;$('flowCount').textContent=r.active_sessions||0;$('botOptions').replaceChildren();(r.bots||[]).forEach(b=>$('botOptions').appendChild(new Option(b.qq+' · '+(b.online?'在线':'离线')+' · Pad ID '+b.protocol_id,String(b.qq))));updateOptions('botPID',r.protocols||[],'pad','自动识别唯一 Pad 实例');updateOptions('padPID',r.protocols||[],'pad','自动选择已启用协议');updateOptions('linuxPID',r.protocols||[],'linux','自动选择已启用协议');updateProjectAccounts(r.bots || [], r.config.bot_qq);
-  const changed = !saved || JSON.stringify(saved) !== JSON.stringify(r.config);
-  saved = r.config;
-  if (!dirty && changed) applyConfig(saved);
-  if (!templateCatalog.length) {
-    const catalog = await api('reply-templates');
-    if (!templateCatalog.length) initReplyCatalog(catalog.templates);
-  }
-  $('updatedAt').textContent='最近同步 '+new Date().toLocaleTimeString('zh-CN',{hour12:false});if(show)toast('运行状态已更新')}catch(e){$('ipcDot').classList.remove('live');$('ipcText').textContent='连接中断，等待恢复';throw e}finally{$('refreshIcon').classList.remove('spinner')}}
-$('authForm').addEventListener('submit',async event=>{event.preventDefault();$('authError').textContent='';$('authButton').disabled=true;try{const data=setup?{code:$('setupCode').value.trim(),password:$('loginPassword').value}:{password:$('loginPassword').value};const r=await api(setup?'setup':'login',data);csrf=r.csrf;$('loginPassword').value='';$('setupCode').value='';showApp();await refresh(false)}catch(e){$('authError').textContent=e.message}finally{$('authButton').disabled=false}});
-$('configForm').addEventListener('input', event => {
-  if (!event.target.closest('#accessPanel') && !['projectAccount','replyGroup','replyChoice'].includes(event.target.id)) setDirty(true);
-});
-$('configForm').addEventListener('submit', async event => {
-  event.preventDefault();
-  if (view === 'access' || !saved || $('saveConfig').disabled) return;
-  $('saveConfig').disabled = true;
-  $('configForm').inert = true;
+async function changePassword(button) {
+  const old = $('pwOld').value, next = $('pwNew').value, again = $('pwConfirm').value;
+  if (next !== again) return toast('两次输入的新密码不一致', true);
+  if (next.length < 10 || next.length > 128 || !next.trim()) return toast('新密码需要 10–128 个字符', true);
+  button.disabled = true;
   try {
-    const val = id => $(id).value === '' ? null : Number($(id).value);
-    const qq = $('botQQ').value.trim();
-    if (qq && !/^[1-9][0-9]{4,11}$/.test(qq)) {
-      switchView('robot');
-      throw Error('请输入有效的机器人 QQ 号');
-    }
-    const adminURL = $('adminURL');
-    adminURL.value = adminURL.value.trim();
-    if (!adminURL.checkValidity()) {
-      switchView('policy');
-      throw Error('请填写完整的后台 HTTPS 地址，例如 https://mengka.example.com');
-    }
-    let taskAliases;
-    try {
-      taskAliases = readProjectAliases();
-    } catch (error) {
-      switchView('projects');
-      throw error;
-    }
-    const config = {
-      ...saved,
-      bot_qq: qq ? Number(qq) : 0,
-      bot_protocol_id: val('botPID'),
-      pad_protocol_id: val('padPID'),
-      linux_protocol_id: val('linuxPID'),
-      session_minutes: Number($('sessionMinutes').value),
-      quick_login: $('quickLogin').checked,
-      admin_url: adminURL.value,
-      task_aliases: taskAliases,
-      reply_templates: Object.fromEntries(draftReplies)
-    };
-    const result = await api('config', config);
-    saved = result.config;
-    applyConfig(saved);
-    toast('已保存，新请求即时生效');
-    await refresh(false);
+    const r = await api('password', {old_password: old, new_password: next});
+    S.csrf = r.csrf;
+    for (const id of ['pwOld', 'pwNew', 'pwConfirm']) $(id).value = '';
+    toast('密码已更新，其他浏览器已退出登录');
   } catch (error) {
-    $('saveError').textContent = error.message;
-    $('saveError').classList.add('show');
     toast(error.message, true);
   } finally {
-    $('configForm').inert = false;
-    $('saveConfig').disabled = false;
+    button.disabled = false;
+  }
+}
+function validateDraft() {
+  const d = S.draft;
+  const aliasError = aliasProblem();
+  if (aliasError) return {view: 'features', message: aliasError};
+  for (const [id, text] of Object.entries(d.reply_templates)) {
+    const entry = S.byId[id];
+    if (!entry) continue; // retired texts are dropped by the plugin
+    const problem = replyProblem(entry, text);
+    if (problem) { S.reply = id; return {view: 'replies', message: '「' + entry.name + '」' + problem}; }
+  }
+  for (const lp of d.login_protocols || []) {
+    if ([...lp.name].length > 24) return {view: 'login', message: '协议显示名称最多 24 个字'};
+  }
+  if (d.admin_url && !/^https:\/\/[^\s/?#@]+(\/[^\s?#]*)?$/.test(d.admin_url)) {
+    return {view: 'login', message: 'Mengka 后台地址需要是 https:// 开头的完整地址，不能带参数'};
+  }
+  return null;
+}
+async function save() {
+  if (S.saving) return;
+  const problem = validateDraft();
+  if (problem) { go(problem.view); saveError(problem.message); toast(problem.message, true); return; }
+  const body = clone(S.draft);
+  if (Array.isArray(body.login_protocols)) body.pad_protocol_id = null;
+  S.saving = true;
+  $('save').disabled = true;
+  saveError('');
+  try {
+    const r = await api('config', body);
+    loadSaved(r.config);
+    toast('已保存，新设置立即生效');
+    await refresh(false);
+    chrome(); renderView();
+  } catch (error) {
+    saveError(error.message);
+    toast(error.message, true);
+  } finally {
+    S.saving = false;
+    $('save').disabled = false;
+  }
+}
+$('save').addEventListener('click', save);
+$('discard').addEventListener('click', () => { loadSaved(S.saved); saveError(''); renderView(); toast('已放弃未保存的修改'); });
+$('refresh').addEventListener('click', () => refresh(true).catch(e => toast(e.message, true)));
+$('logout').addEventListener('click', async () => {
+  if (isDirty() && !confirm('有修改还没保存，确定退出吗？')) return;
+  try { await api('logout', {}); } catch { /* already signed out */ }
+  showAuth(false);
+});
+window.addEventListener('beforeunload', e => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } });
+
+async function refresh(manual) {
+  $('refreshIcon').classList.add('spin');
+  try {
+    const st = await api('status');
+    S.status = st;
+    if (!S.catalog.length) {
+      const r = await api('reply-templates');
+      S.catalog = r.templates;
+      S.byId = Object.fromEntries(S.catalog.map(t => [t.id, t]));
+    }
+    // Keep the administrator's edits; otherwise follow the running config when it really changed
+    // (rows still being typed, such as a project name without a short name yet, stay put).
+    if (!S.saved || (!isDirty() && stable(normalize(st.config)) !== stable(S.baseline))) loadSaved(st.config);
+    chrome();
+    if (!editing()) renderView();
+    if (manual) toast('状态已刷新');
+  } finally {
+    $('refreshIcon').classList.remove('spin');
+  }
+}
+
+/* ---------- Auth ---------- */
+function showAuth(setup) {
+  clearInterval(S.timer);
+  S.setup = setup; S.saved = null; S.draft = null; S.baseline = null; S.status = null; S.csrf = '';
+  $('app').classList.add('hidden');
+  $('auth').classList.remove('hidden');
+  $('codeField').classList.toggle('hidden', !setup);
+  $('passwordHint').classList.toggle('hidden', !setup);
+  $('authTitle').textContent = setup ? '初始化管理后台' : '登录管理后台';
+  $('authSub').textContent = setup ? '第一次使用：填写初始化码，并设置本后台的管理密码。' : '输入管理密码，继续配置你的等级机器人。';
+  $('passwordLabel').textContent = setup ? '设置管理密码' : '管理密码';
+  $('authPassword').autocomplete = setup ? 'new-password' : 'current-password';
+  $('authButton').textContent = setup ? '完成设置并进入' : '登录';
+  (setup ? $('setupCode') : $('authPassword')).focus();
+}
+async function showApp() {
+  $('auth').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  chrome(); renderView();
+  clearInterval(S.timer);
+  S.timer = setInterval(() => refresh(false).catch(() => {}), 15000);
+  await refresh(false);
+}
+$('authForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('authError').textContent = '';
+  $('authButton').disabled = true;
+  try {
+    const password = $('authPassword').value;
+    if (S.setup && (password.length < 10 || password.length > 128)) throw new Error('管理密码需要 10–128 个字符');
+    const r = S.setup ? await api('setup', {code: $('setupCode').value.trim(), password}) : await api('login', {password});
+    S.csrf = r.csrf;
+    $('authPassword').value = ''; $('setupCode').value = '';
+    await showApp();
+  } catch (error) {
+    $('authError').textContent = error.message;
+  } finally {
+    $('authButton').disabled = false;
   }
 });
-$('changePassword').addEventListener('click',async()=>{if($('newPassword').value!==$('confirmPassword').value){toast('两次输入的新密码不一致',true);return}$('changePassword').disabled=true;try{const r=await api('password',{old_password:$('oldPassword').value,new_password:$('newPassword').value});csrf=r.csrf;for(const id of ['oldPassword','newPassword','confirmPassword'])$(id).value='';toast('管理密码已更新，其他网页会话已退出')}catch(e){toast(e.message,true)}finally{$('changePassword').disabled=false}});
-$('logout').addEventListener('click',async()=>{try{await api('logout',{})}finally{showAuth();setup=false;$('authTitle').textContent='进入加速控制台';$('authSub').textContent='使用管理密码登录，继续配置你的机器人。';$('codeField').classList.add('hidden');$('passwordLabel').textContent='管理密码';$('authButton').innerHTML='进入控制台 <svg><use href="#i-arrow"/></svg>'}});
-$('refresh').addEventListener('click',()=>refresh(true).catch(e=>toast(e.message,true)));$('resetConfig').addEventListener('click',()=>{if(saved)applyConfig(saved);toast('已恢复最近保存的配置')});document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));document.querySelectorAll('.copy').forEach(b=>b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast('指令已复制')}catch{toast('请手动复制：'+b.dataset.copy)}}));
-window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue=''}});
-(async()=>{try{const s=await api('session');setup=s.setup_required;document.querySelectorAll('.version').forEach(el=>el.textContent='v'+s.version);if(s.authenticated){csrf=s.csrf;showApp();await refresh(false)}else if(setup){$('authTitle').textContent='初始化你的控制台';$('authSub').textContent='输入首次初始化码，设置独立的网页管理密码。';$('codeField').classList.remove('hidden');$('passwordLabel').textContent='设置管理密码';$('loginPassword').placeholder='至少 10 个字符';$('loginPassword').autocomplete='new-password';$('authButton').innerHTML='创建并进入 <svg><use href="#i-arrow"/></svg>'}}catch(e){$('authError').textContent='暂时无法连接插件服务，请刷新重试。'}})();
-</script></body></html>
+
+(async () => {
+  try {
+    const s = await api('session');
+    if (s.authenticated) { S.csrf = s.csrf; await showApp(); }
+    else showAuth(s.setup_required);
+  } catch {
+    showAuth(false);
+    $('authError').textContent = '暂时连不上插件服务，请稍后刷新页面。';
+  }
+})();
+</script>
+</body>
+</html>

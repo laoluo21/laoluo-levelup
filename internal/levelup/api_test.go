@@ -59,7 +59,7 @@ func TestIPCHandshakeCorrelatesOutOfOrderAndKeepsErrorsPrivate(t *testing.T) {
 		t.Fatal("ready not received")
 	}
 	ch := make(chan string, 2)
-	for _, a := range []string{"get_account_management_context", "get_device_profile_list"} {
+	for _, a := range []string{"get_account_management_context", "send_friend_msg"} {
 		go func(a string) {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
@@ -72,14 +72,14 @@ func TestIPCHandshakeCorrelatesOutOfOrderAndKeepsErrorsPrivate(t *testing.T) {
 		}(a)
 	}
 	got := map[string]bool{<-ch: true, <-ch: true}
-	if !got["get_account_management_context"] || !got["get_device_profile_list"] {
+	if !got["get_account_management_context"] || !got["send_friend_msg"] {
 		t.Fatal("responses mismatched")
 	}
 	if err := <-frameworkDone; err != nil {
 		t.Fatal(err)
 	}
 }
-func TestIPCPublicAllowlistTimeoutAndSubmitContract(t *testing.T) {
+func TestIPCPublicAllowlistTimeoutAndRemovedActions(t *testing.T) {
 	var out strings.Builder
 	ipc := NewIPC(&out)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
@@ -91,16 +91,10 @@ func TestIPCPublicAllowlistTimeoutAndSubmitContract(t *testing.T) {
 		t.Fatal("timeout not uncertain")
 	}
 	before := out.Len()
-	if err := ipc.Submit(context.Background(), "send_friend_msg", Object{}); err == nil || out.Len() != before {
-		t.Fatal("message allowed without confirmation")
-	}
-	if err := ipc.Submit(context.Background(), "execute_level_tasks", Object{"tasks": []string{"签到"}}); err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	last, _ := decode([]byte(lines[len(lines)-1]))
-	if _, has := last["id"]; has {
-		t.Fatal("submit-only requested a reply")
+	for _, removed := range []string{"create_device_profile", "get_device_profile_list", "execute_level_tasks"} {
+		if _, err := ipc.Call(ctx, removed, Object{}); err == nil || out.Len() != before {
+			t.Fatalf("%s is no longer declared and must not be sent", removed)
+		}
 	}
 	if strings.Contains(Friendly(&RemoteError{Code: "password=secret"}), "secret") {
 		t.Fatal("remote details leaked")

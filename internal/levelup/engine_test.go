@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -22,125 +22,163 @@ type invocation struct {
 	params Object
 }
 type fakeAPI struct {
-	mu                     sync.Mutex
-	calls                  []invocation
-	accounts               []any
-	profiles               []any
-	settings               Object
-	supported              []any
-	taskRows               []any
-	membershipRows         []any
-	addUnknown             bool
-	createErr              error
-	createMalformed        bool
-	contextFailAfterCreate bool
-	stealCreated           bool
-	addErr                 error
-	loginErr               error
-	queryErr               error
-	scanReply              Object
-	restrict               bool
-	qr                     bool
+	mu             sync.Mutex
+	calls          []invocation
+	accounts       []any
+	protocols      []any
+	settings       Object
+	supported      []any
+	taskRows       []any
+	membershipRows []any
+	runResults     map[string]Object
+	addUnknown     bool
+	addCreates     bool
+	addErr         error
+	loginErr       error
+	loginReply     Object
+	queryErr       error
+	scanReply      Object
+	restrict       bool
+	captcha        Object
+	captchaOnce    bool
+	loginDone      bool
+	// onlineAfter brings user's account online after this many more context reads.
+	onlineAfter int
+	autoLogin   map[string]string
+	unexpected  []string
 }
 
+func protocolEntry(id int64, platform, typ, version string) Object {
+	return Object{"id": id, "platform": platform, "type": typ, "version": version, "state": true}
+}
+
+// Mirrors the Mengka 3.6.1 catalog shape (get_protocol_list); IDs are fixture values.
+func defaultProtocols() []any {
+	return []any{protocolEntry(0, "Android", "Phone", "9.3.75"), protocolEntry(1, "Android", "Pad", "9.3.75"), protocolEntry(2, "PC", "Linux", "3.2.32")}
+}
 func account(qq, pid, device, status int64, kind string) Object {
-	platform, typ := "Android", "Pad"
+	platform, typ, version := "Android", "Pad", "9.3.75"
 	if kind == "linux" {
-		platform, typ = "PC", "Linux"
+		platform, typ, version = "PC", "Linux", "3.2.32"
 	}
 	if kind == "phone" {
 		typ = "Phone"
 	}
-	return Object{"self_id": qq, "protocol": Object{"id": pid, "platform": platform, "type": typ}, "device": Object{"id": device}, "status": status, "nt": int64(1), "level": int64(100)}
+	return Object{"self_id": qq, "protocol": Object{"id": pid, "platform": platform, "type": typ, "version": version}, "device": Object{"id": device}, "status": status, "nt": int64(1), "level": int64(100)}
 }
 func copyObject(m Object) Object { raw, _ := json.Marshal(m); v, _ := decode(raw); return v }
+func (f *fakeAPI) find(qq, pid int64) Object {
+	for _, v := range f.accounts {
+		b := Obj(v)
+		if Int(b["self_id"]) == qq && Int(Obj(b["protocol"])["id"]) == pid {
+			return b
+		}
+	}
+	return nil
+}
+func (f *fakeAPI) protocolObject(pid int64) Object {
+	for _, p := range f.protocols {
+		if Int(Obj(p)["id"]) == pid {
+			m := copyObject(Obj(p))
+			delete(m, "state")
+			return m
+		}
+	}
+	return nil
+}
+func (f *fakeAPI) setStatus(qq, pid, status int64) {
+	if b := f.find(qq, pid); b != nil {
+		b["status"] = status
+	}
+}
 func (f *fakeAPI) Call(ctx context.Context, action string, p Object) (any, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, invocation{action, copyObject(p)})
+	if !allowed[action] {
+		// Every call the plugin makes must be declared in mengka-plugin.json.
+		f.unexpected = append(f.unexpected, action)
+		return nil, errors.New("ACTION_NOT_DECLARED")
+	}
+	qq, pid := Int(p["self_id"]), Int(p["protocol_id"])
 	switch action {
 	case "get_account_management_context":
-		if f.contextFailAfterCreate && f.hasCreated() {
-			return nil, errors.New("CONTEXT_UNAVAILABLE")
-		}
-		return Object{"api_version": int64(2), "scope": "framework", "accounts": f.accounts, "protocols": []any{Object{"id": int64(0), "platform": "Android", "type": "Phone", "state": true}, Object{"id": int64(1), "platform": "Android", "type": "Pad", "state": true}, Object{"id": int64(2), "platform": "PC", "type": "Linux", "state": true}}}, nil
-	case "create_device_profile":
-		if f.createErr != nil {
-			return nil, f.createErr
-		}
-		if f.createMalformed {
-			return Object{}, nil
-		}
-		id := int64(100)
-		for _, p := range f.profiles {
-			if n := Int(Obj(p)["id"]); n >= id {
-				id = n + 1
+		if f.onlineAfter > 0 {
+			if f.onlineAfter--; f.onlineAfter == 0 {
+				f.setStatus(user, 1, 1)
 			}
 		}
-		f.profiles = append(f.profiles, Object{"id": id, "name": "fixture-created"})
-		if f.stealCreated {
-			f.accounts = append(f.accounts, account(other, 0, id, 0, "phone"))
-		}
-		return Object{"id": id, "name": "fixture-created"}, nil
-	case "get_device_profile_list":
-		return f.profiles, nil
+		return Object{"api_version": int64(2), "scope": "framework", "accounts": f.accounts, "protocols": f.protocols}, nil
 	case "send_friend_msg":
 		return Object{"success": true, "message_id": int64(42)}, nil
 	case "add_account":
 		if f.addErr != nil {
 			return nil, f.addErr
 		}
+		if _, ok := p["device_profile_id"]; ok {
+			return nil, errors.New("device_profile_id removed in Mengka 3.4.2")
+		}
+		if f.find(qq, pid) != nil {
+			return nil, &RemoteError{Code: "ACCOUNT_EXISTS"}
+		}
+		if f.addUnknown && !f.addCreates {
+			return nil, &RemoteError{Code: "IPC_TIMEOUT", Uncertain: true}
+		}
+		f.accounts = append(f.accounts, Object{"self_id": qq, "protocol": f.protocolObject(pid), "device": Object{"id": int64(len(f.accounts) + 100)}, "status": int64(0), "nt": Int(p["nt"]), "level": int64(100)})
 		if f.addUnknown {
-			return nil, &RemoteError{Code: "TIMEOUT", Uncertain: true}
+			return nil, &RemoteError{Code: "IPC_TIMEOUT", Uncertain: true}
 		}
-		kind := "pad"
-		if Int(p["protocol_id"]) == 2 {
-			kind = "linux"
-		}
-		f.accounts = append(f.accounts, account(Int(p["self_id"]), Int(p["protocol_id"]), Int(p["device_profile_id"]), 0, kind))
-		return nil, nil
+		return Object{"self_id": qq, "protocol_id": pid, "nt": Int(p["nt"])}, nil
 	case "update_account":
-		for _, v := range f.accounts {
-			b := Obj(v)
-			if Int(b["self_id"]) == Int(p["self_id"]) && Int(Obj(b["protocol"])["id"]) == Int(p["protocol_id"]) {
-				b["status"] = int64(0)
-			}
+		if _, ok := p["device_profile_id"]; ok {
+			return nil, errors.New("device_profile_id removed in Mengka 3.4.2")
+		}
+		if b := f.find(qq, pid); b != nil {
+			b["status"] = int64(0)
+			b["nt"] = Int(p["nt"])
+			b["protocol"] = f.protocolObject(Int(p["new_protocol_id"]))
 		}
 		return nil, nil
 	case "login_account":
 		if f.loginErr != nil {
 			return nil, f.loginErr
 		}
-		for _, v := range f.accounts {
-			b := Obj(v)
-			if Int(b["self_id"]) == Int(p["self_id"]) && Int(Obj(b["protocol"])["id"]) == Int(p["protocol_id"]) {
-				b["status"] = int64(2)
-			}
-		}
-		if Int(p["protocol_id"]) == 2 {
+		f.setStatus(qq, pid, 2)
+		if Str(Obj(Obj(f.find(qq, pid))["protocol"])["platform"]) == "PC" {
 			return Object{"code": int64(0), "next": "qr", "url": "https://ssl.ptlogin2.qq.com/qr?k=fixture"}, nil
+		}
+		if f.loginReply != nil {
+			return f.loginReply, nil
+		}
+		if f.loginDone {
+			return Object{"code": int64(0), "next": "done"}, nil
 		}
 		return Object{"code": int64(140022008), "next": "slider", "slider_url": "https://ti.qq.com/fixture"}, nil
 	case "offline_account":
-		for _, v := range f.accounts {
-			b := Obj(v)
-			if Int(b["self_id"]) == Int(p["self_id"]) && Int(Obj(b["protocol"])["id"]) == Int(p["protocol_id"]) {
-				b["status"] = int64(0)
-			}
-		}
+		f.setStatus(qq, pid, 0)
 		return nil, nil
+	case "register_captcha":
+		return Object{"uuid": "fixture-uuid", "captcha_url": "https://mengka.example.com/openapi/captcha/fixture-uuid"}, nil
+	case "captcha_heartbeat":
+		if f.captcha != nil {
+			r := f.captcha
+			if f.captchaOnce {
+				f.captcha = Object{"status": "pending"}
+			}
+			return r, nil
+		}
+		return Object{"status": "pending"}, nil
+	case "ntlogin_submit_slider", "wtlogin_submit_slider", "check_sms", "wtlogin_check_sms", "confirm_identity_sms":
+		f.setStatus(qq, pid, 1)
+		return Object{"code": int64(0), "next": "done"}, nil
 	case "get_security_verify_methods":
 		return Object{"next": "security", "methods": Object{"verify_list": []any{int64(3), int64(4), int64(10)}, "sign": "initial-private-sign"}}, nil
+	case "wtlogin_get_security_verify_methods":
+		return Object{"next": "security", "reason": Object{"prompt": "需要短信验证"}, "methods": Object{"verify_list": []any{int64(4)}, "mobile": "138****8000", "country_code": "86"}}, nil
 	case "get_sms":
 		return Object{"next": "security", "sign": "new-private-sign", "sms": "fixture-content", "send_to": "1069"}, nil
-	case "check_sms", "confirm_identity_sms":
-		for _, v := range f.accounts {
-			b := Obj(v)
-			if Int(b["self_id"]) == Int(p["self_id"]) && Int(Obj(b["protocol"])["id"]) == Int(p["protocol_id"]) {
-				b["status"] = int64(1)
-			}
-		}
-		return Object{"code": int64(0), "next": "done"}, nil
+	case "wtlogin_get_sms":
+		return Object{"code": int64(0), "next": "security", "mobile": "138****8000", "country_code": "86", "time_limit": int64(60)}, nil
 	case "submit_identity_phone":
 		return Object{"next": "identity", "sms": "fixture-content", "send_to": "1069"}, nil
 	case "get_security_verify_qr":
@@ -159,9 +197,19 @@ func (f *fakeAPI) Call(ctx context.Context, action string, p Object) (any, error
 			return nil, f.queryErr
 		}
 		return Object{"code": int64(0), "next": "qr", "state": "waiting_for_confirm", "url": "https://ssl.ptlogin2.qq.com/qr?k=fixture"}, nil
+	case "get_account_auto_login", "set_account_auto_login":
+		k := key(qq, pid)
+		if action == "set_account_auto_login" {
+			f.autoLogin[k] = Str(p["mode"])
+		}
+		mode := f.autoLogin[k]
+		if mode == "" {
+			mode = "inherit"
+		}
+		return Object{"self_id": qq, "protocol_id": pid, "mode": mode, "enable": mode == "on", "global_enabled": false, "cache_enabled": true, "effective": mode == "on"}, nil
 	case "level_task_management":
 		if f.restrict && Str(p["operation"]) != "status" {
-			return nil, &RemoteError{Code: "QQ_LEVEL_TOO_LOW"}
+			return nil, &RemoteError{Code: "QQ_LEVEL_TOO_LOW", Status: "restricted", RequiredLevel: 32, CurrentLevel: 20, Message: "当前 QQ 等级为 20 级，此 API 至少需要 32 级"}
 		}
 		switch Str(p["operation"]) {
 		case "settings":
@@ -169,7 +217,18 @@ func (f *fakeAPI) Call(ctx context.Context, action string, p Object) (any, error
 			f.settings["schedule_enabled"] = p["schedule_enabled"]
 			return Object{"settings": f.settings}, nil
 		case "panel":
-			return Object{"payload": Object{"uin": Int(p["self_id"]), "tasks": f.taskRows}, "state": Object{"supported_tasks": f.supported, "settings": f.settings, "membership_tasks": f.membershipRows}}, nil
+			return Object{"payload": Object{"uin": qq, "tasks": f.taskRows}, "state": Object{"supported_tasks": f.supported, "settings": f.settings, "membership_tasks": f.membershipRows}}, nil
+		case "run":
+			results := []any{}
+			for _, task := range stringsList(copyObject(p)["tasks"]) {
+				row := Object{"task": task, "success": true, "status": "confirmed"}
+				if custom, ok := f.runResults[task]; ok {
+					row = copyObject(custom)
+					row["task"] = task
+				}
+				results = append(results, row)
+			}
+			return Object{"settings": f.settings, "status": "completed", "results": results, "supported_tasks": f.supported}, nil
 		default:
 			return Object{"settings": f.settings, "supported_tasks": f.supported}, nil
 		}
@@ -185,13 +244,8 @@ func (f *fakeAPI) Call(ctx context.Context, action string, p Object) (any, error
 	case "upload_friend_image":
 		return Object{"type": "image", "data": Object{"file_id": "per-recipient-media"}}, nil
 	}
+	f.unexpected = append(f.unexpected, action)
 	return nil, errors.New("UNEXPECTED_ACTION")
-}
-func (f *fakeAPI) Submit(ctx context.Context, a string, p Object) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, invocation{a, copyObject(p)})
-	return nil
 }
 func fixture(t *testing.T) (*Engine, *fakeAPI, string) {
 	t.Helper()
@@ -200,10 +254,23 @@ func fixture(t *testing.T) (*Engine, *fakeAPI, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	api := &fakeAPI{accounts: []any{account(robot, 1, 1, 1, "pad")}, profiles: []any{Object{"id": int64(1)}, Object{"id": int64(2)}, Object{"id": int64(9)}}, settings: Object{"selected_tasks": []any{}, "schedule_enabled": false, "schedule_time": "07:30"}, supported: []any{"签到", "浏览动态", "电脑QQ在线"}, taskRows: []any{Object{"title": "签到", "is_done": false}, Object{"title": "浏览动态", "is_done": false}, Object{"title": "电脑QQ在线", "is_done": false}}}
-	return NewEngine(api, store, Config{BotQQ: robot, SessionMinutes: 15, QuickLogin: true}), api, dir
+	api := &fakeAPI{accounts: []any{account(robot, 1, 1, 1, "pad")}, protocols: defaultProtocols(), autoLogin: map[string]string{}, runResults: map[string]Object{},
+		settings: Object{"selected_tasks": []any{}, "schedule_enabled": false, "schedule_time": "07:30"}, supported: []any{"签到", "浏览动态", "电脑QQ在线"},
+		taskRows: []any{Object{"title": "签到", "is_done": false}, Object{"title": "浏览动态", "is_done": false}, Object{"title": "电脑QQ在线", "is_done": false}}}
+	e := NewEngine(api, store, Config{BotQQ: robot, SessionMinutes: 15, QuickLogin: true})
+	e.background = func(f func()) { f() }
+	e.pollEvery = 0
+	e.settle = 0
+	t.Cleanup(func() {
+		if len(api.unexpected) > 0 {
+			t.Errorf("undeclared or unknown actions called: %v", api.unexpected)
+		}
+	})
+	return e, api, dir
 }
 func count(api *fakeAPI, a string) int {
+	api.mu.Lock()
+	defer api.mu.Unlock()
 	n := 0
 	for _, c := range api.calls {
 		if c.action == a {
@@ -213,6 +280,8 @@ func count(api *fakeAPI, a string) int {
 	return n
 }
 func last(api *fakeAPI, a string) Object {
+	api.mu.Lock()
+	defer api.mu.Unlock()
 	for i := len(api.calls) - 1; i >= 0; i-- {
 		if api.calls[i].action == a {
 			return api.calls[i].params
@@ -223,9 +292,35 @@ func last(api *fakeAPI, a string) Object {
 func message(api *fakeAPI) string {
 	return Str(Obj(Obj(Arr(last(api, "send_friend_msg")["message"])[0])["data"])["text"])
 }
+func messages(api *fakeAPI) []string {
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	out := []string{}
+	for _, c := range api.calls {
+		if c.action == "send_friend_msg" {
+			out = append(out, Str(Obj(Obj(Arr(c.params["message"])[0])["data"])["text"]))
+		}
+	}
+	return out
+}
+
+// say delivers one private message as a separate, rate-limit-clean user turn.
+func say(e *Engine, qq, id int64, text string) {
+	e.mu.Lock()
+	delete(e.last, qq)
+	e.mu.Unlock()
+	e.Handle(event(qq, id, text))
+}
 func event(qq int64, id int64, text string) Object {
 	return Object{"post_type": "friend_message", "self_id": robot, "protocol_id": int64(1), "sender": Object{"user_id": qq}, "message_id": id, "message": []any{Object{"type": "text", "data": Object{"text": text}}}}
 }
+
+// multiProtocol opens QQ 9.3.75 Pad (NT), QQ 9.3.90 Pad and TIM 4.1.0 Pad (WT).
+func multiProtocol(e *Engine, api *fakeAPI) {
+	api.protocols = append(api.protocols, protocolEntry(3, "Android", "Pad", "9.3.90"), protocolEntry(4, "Android", "Pad", "4.1.0"))
+	e.Config.LoginProtocols = []LoginProtocol{{ID: 1, Mode: "nt"}, {ID: 3, Mode: "wt"}, {ID: 4, Mode: "wt", Name: "TIM平板"}}
+}
+
 func TestOnlyConfiguredBotFriendAndSenderScope(t *testing.T) {
 	e, api, _ := fixture(t)
 	for _, mutate := range []func(Object){func(m Object) { m["post_type"] = "group_message" }, func(m Object) { m["post_type"] = "group_temp_message" }, func(m Object) { m["self_id"] = other }, func(m Object) { m["protocol_id"] = int64(0) }, func(m Object) { m["sender"] = Object{"user_id": robot} }} {
@@ -243,26 +338,41 @@ func TestOnlyConfiguredBotFriendAndSenderScope(t *testing.T) {
 		t.Fatal("event replay was not suppressed")
 	}
 	p := last(api, "send_friend_msg")
-	if Int(p["self_id"]) != robot || Int(p["user_id"]) != user || !strings.Contains(message(api), "电脑登录") {
+	if Int(p["self_id"]) != robot || Int(p["user_id"]) != user || !strings.Contains(message(api), "电脑登录") || !strings.Contains(message(api), "自动登录") {
 		t.Fatal("menu identity")
 	}
 }
-func TestPasswordOwnershipLatestUnusedAndNoPersistedSecret(t *testing.T) {
+func TestWTRobotAndPhoneRobotAreAccepted(t *testing.T) {
+	e, api, _ := fixture(t)
+	bot := Obj(api.accounts[0])
+	bot["nt"] = int64(0)
+	bot["protocol"] = Object{"id": int64(0), "platform": "Android", "type": "Phone", "version": "9.3.90"}
+	v := event(user, 3, "等级菜单")
+	v["protocol_id"] = int64(0)
+	e.Handle(v)
+	if count(api, "send_friend_msg") != 1 || Int(last(api, "send_friend_msg")["protocol_id"]) != 0 {
+		t.Fatal("WT phone robot could not answer")
+	}
+}
+func TestPasswordOwnershipNoDeviceAndNoPersistedSecret(t *testing.T) {
 	e, api, dir := fixture(t)
 	api.accounts = append(api.accounts, account(other, 0, 9, 1, "phone"))
-	if err := e.startPad(user); err != nil {
+	if err := e.startLogin(user); err != nil {
 		t.Fatal(err)
+	}
+	if e.flow(user).Stage != "password" {
+		t.Fatal("single open protocol must ask for the password directly")
 	}
 	secret := " fixture-private-password "
 	if err := e.password(user, secret); err != nil {
 		t.Fatal(err)
 	}
 	p := last(api, "add_account")
-	if Int(p["self_id"]) != user || Int(p["protocol_id"]) != 1 || Int(p["device_profile_id"]) != 2 || Str(p["password"]) != secret || Int(p["nt"]) != 1 {
-		t.Fatal("wrong creation identity/profile/password")
+	if Int(p["self_id"]) != user || Int(p["protocol_id"]) != 1 || Str(p["password"]) != secret || Int(p["nt"]) != 1 || len(p) != 4 {
+		t.Fatalf("wrong creation params: %v", p)
 	}
-	if e.flow(user).Stage != "backend" {
-		t.Fatal("slider must use backend")
+	if e.flow(user).Stage != "slider" || !strings.Contains(message(api), "https://mengka.example.com/openapi/captcha/fixture-uuid") {
+		t.Fatal("slider link not sent to the user")
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "state.enc"))
 	if err != nil {
@@ -275,49 +385,116 @@ func TestPasswordOwnershipLatestUnusedAndNoPersistedSecret(t *testing.T) {
 	if strings.Contains(string(stateRaw), secret) {
 		t.Fatal("password persisted")
 	}
-	for _, c := range api.calls {
-		if c.action == "send_friend_msg" {
-			raw, _ := json.Marshal(c.params)
-			if strings.Contains(string(raw), secret) {
-				t.Fatal("password echoed")
-			}
+	for _, text := range messages(api) {
+		if strings.Contains(text, secret) {
+			t.Fatal("password echoed")
 		}
 	}
 }
-func TestUnknownCreateNeverReplayedAndReservationSurvivesRestart(t *testing.T) {
-	e, api, dir := fixture(t)
-	api.addUnknown = true
-	if _, err := e.ensureAccount(user, "pad", "fixture"); !uncertain(err) {
+func TestProtocolChoiceInChatUsesAdministratorMode(t *testing.T) {
+	e, api, _ := fixture(t)
+	multiProtocol(e, api)
+	e.Handle(event(user, 1, "开始登录"))
+	list := message(api)
+	for _, want := range []string{"1. QQ 9.3.75 平板（NT）", "2. QQ 9.3.90 平板（WT）", "3. TIM平板（WT）"} {
+		if !strings.Contains(list, want) {
+			t.Fatalf("protocol list %q lacks %q", list, want)
+		}
+	}
+	say(e, user, 2, "9")
+	if e.flow(user).Stage != "protocol" || !strings.Contains(message(api), "序号") {
+		t.Fatal("invalid choice accepted")
+	}
+	say(e, user, 3, "3")
+	if f := e.flow(user); f.Stage != "password" || f.PID != 4 || f.NT || !strings.Contains(message(api), "TIM平板（WT）") {
+		t.Fatal("choice not applied")
+	}
+	if err := e.password(user, "fixture"); err != nil {
 		t.Fatal(err)
 	}
-	reopened, err := OpenStore(dir)
-	if err != nil {
-		t.Fatal(err)
+	if p := last(api, "add_account"); Int(p["protocol_id"]) != 4 || Int(p["nt"]) != 0 {
+		t.Fatalf("WT account params: %v", p)
 	}
-	e.Store = reopened
-	if _, err = e.ensureAccount(user, "pad", "different"); !uncertain(err) {
-		t.Fatal(err)
-	}
-	if count(api, "add_account") != 1 {
-		t.Fatal("unknown creation replayed")
-	}
-	if len(e.Store.Snapshot().Profiles) != 1 {
-		t.Fatal("reservation lost")
+	if e.Store.Snapshot().Preferred["20000002"] != 4 {
+		t.Fatal("chosen protocol not remembered")
 	}
 }
-func TestExistingKeepsDeviceAndManualValidationEnablesNewTasks(t *testing.T) {
+func TestClosedProtocolIsRefusedAtPasswordStep(t *testing.T) {
 	e, api, _ := fixture(t)
-	if err := e.startPad(user); err != nil {
+	multiProtocol(e, api)
+	if err := e.startLogin(user); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.chooseProtocol(user, e.flow(user), "2"); err != nil {
+		t.Fatal(err)
+	}
+	e.Config.LoginProtocols = []LoginProtocol{{ID: 1, Mode: "nt"}}
+	if err := e.password(user, "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	if count(api, "add_account") != 0 || e.flow(user) != nil || !strings.Contains(message(api), "不再开放") {
+		t.Fatal("closed protocol was used")
+	}
+	e.Config.LoginProtocols = []LoginProtocol{}
+	if err := e.startLogin(user); err != nil {
+		t.Fatal(err)
+	}
+	if e.flow(user) != nil || !strings.Contains(message(api), "暂未开放") {
+		t.Fatal("empty protocol list must close self-service login")
+	}
+}
+func TestSameEndpointSwitchesProtocolWithUpdateAccount(t *testing.T) {
+	e, api, _ := fixture(t)
+	multiProtocol(e, api)
+	api.accounts = append(api.accounts, account(user, 1, 2, 0, "pad"))
+	if err := e.startLogin(user); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.chooseProtocol(user, e.flow(user), "2"); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.password(user, "fixture"); err != nil {
 		t.Fatal(err)
 	}
-	for _, v := range api.accounts {
-		if Int(Obj(v)["self_id"]) == user {
-			Obj(v)["status"] = int64(1)
-		}
+	p := last(api, "update_account")
+	if count(api, "add_account") != 0 || Int(p["protocol_id"]) != 1 || Int(p["new_protocol_id"]) != 3 || Int(p["nt"]) != 0 || Str(p["password"]) != "fixture" {
+		t.Fatalf("pad switch must reuse the instance: %v", p)
 	}
+	if Int(last(api, "login_account")["protocol_id"]) != 3 {
+		t.Fatal("login used the old protocol")
+	}
+	// A busy instance on the same endpoint is never switched underneath the user.
+	api.setStatus(user, 3, 2)
+	if _, err := e.provision(user, 1, "fixture", true); err == nil {
+		t.Fatal("busy endpoint switched")
+	} else if _, ok := err.(*slotBusyError); !ok {
+		t.Fatal(err)
+	}
+}
+func TestUncertainCreateIsResolvedByRefreshAndSafelyRetried(t *testing.T) {
+	e, api, _ := fixture(t)
+	api.addUnknown = true
+	if _, err := e.provision(user, 1, "fixture", true); !uncertain(err) {
+		t.Fatal(err)
+	}
+	api.addUnknown, api.addCreates = true, true
+	b, err := e.provision(user, 1, "fixture", true)
+	if err != nil || b == nil || b.PID != 1 {
+		t.Fatal("created account not found after uncertain reply", err)
+	}
+	if _, err = e.provision(user, 1, "fixture", true); err != nil || count(api, "add_account") != 2 || count(api, "update_account") != 1 {
+		t.Fatal("existing account must be updated, never added again", err)
+	}
+}
+func TestExistingAccountAndManualValidationEnablesNewTasks(t *testing.T) {
+	e, api, _ := fixture(t)
+	if err := e.startLogin(user); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.password(user, "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	api.setStatus(user, 1, 1)
 	if err := e.continueLogin(user); err != nil {
 		t.Fatal(err)
 	}
@@ -327,9 +504,8 @@ func TestExistingKeepsDeviceAndManualValidationEnablesNewTasks(t *testing.T) {
 	if len(stringsList(api.settings["selected_tasks"])) != 3 || Bool(api.settings["schedule_enabled"]) || Str(api.settings["schedule_time"]) != "07:30" {
 		t.Fatal("new defaults/schedule preservation")
 	}
-	b, err := e.ensureAccount(user, "pad", "unused")
-	if err != nil || b.Device != 9 || count(api, "add_account") != 1 {
-		t.Fatal("existing device changed")
+	if !strings.Contains(message(api), "QQ 9.3.75 平板已确认登录成功") {
+		t.Fatalf("unexpected success text %q", message(api))
 	}
 }
 func TestProjectsPreserveOtherSelectionsAndGlobalSchedule(t *testing.T) {
@@ -350,35 +526,91 @@ func TestProjectsPreserveOtherSelectionsAndGlobalSchedule(t *testing.T) {
 		t.Fatal("toggle provisioned")
 	}
 }
-func TestBatchSkipsDoneAndPCUsesNoWaitAndHasCooldown(t *testing.T) {
+func TestRepairRunsOfficialBatchIncludingPCAndReportsResults(t *testing.T) {
 	e, api, _ := fixture(t)
-	api.accounts = append(api.accounts, account(user, 1, 2, 1, "pad"))
+	api.accounts = append(api.accounts, account(user, 1, 2, 1, "pad"), account(user, 2, 3, 0, "linux"))
 	api.settings["selected_tasks"] = []any{"签到", "浏览动态", "电脑QQ在线"}
 	Obj(api.taskRows[0])["is_done"] = true
+	api.runResults["电脑QQ在线"] = Object{"success": false, "status": "failed", "error": "Linux 免扫登录失败"}
+	api.runResults["浏览动态"] = Object{"success": true, "status": "submitted"}
 	if err := e.repair(user); err != nil {
 		t.Fatal(err)
 	}
-	batch := stringsList(last(api, "execute_level_tasks")["tasks"])
-	if len(batch) != 1 || batch[0] != "浏览动态" || !strings.Contains(message(api), "不代表任务已完成") {
-		t.Fatal("batch semantics")
+	run := last(api, "level_task_management")
+	if Str(run["operation"]) != "run" || Int(run["pc_protocol_id"]) != 2 {
+		t.Fatalf("unexpected run: %v", run)
+	}
+	if batch := stringsList(run["tasks"]); len(batch) != 2 || batch[0] != "浏览动态" || batch[1] != "电脑QQ在线" {
+		t.Fatalf("batch semantics: %v", batch)
+	}
+	all := messages(api)
+	if len(all) != 2 || !strings.Contains(all[0], "执行完成后会把结果") {
+		t.Fatalf("submission reply: %v", all)
+	}
+	result := all[1]
+	for _, want := range []string{"浏览动态：已执行，等待QQ确认", "电脑QQ在线：未完成❌（Linux 免扫登录失败）", "电脑登录"} {
+		if !strings.Contains(result, want) {
+			t.Fatalf("result %q lacks %q", result, want)
+		}
 	}
 	if err := e.repair(user); err != nil {
 		t.Fatal(err)
 	}
-	if count(api, "execute_level_tasks") != 1 {
+	if count(api, "level_task_management") != 5 || !strings.Contains(message(api), "30秒") {
 		t.Fatal("cooldown bypass")
 	}
 }
-func TestRestrictedNeverSubmitsTasks(t *testing.T) {
+func TestRepairWhileRunningIsRefused(t *testing.T) {
+	e, api, _ := fixture(t)
+	api.accounts = append(api.accounts, account(user, 1, 2, 1, "pad"))
+	api.settings["selected_tasks"] = []any{"签到"}
+	var pending func()
+	e.background = func(f func()) { pending = f }
+	if err := e.repair(user); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Store.Update(func(s *State) error { s.LastBatch = map[string]int64{}; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.repair(user); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(message(api), "仍在执行") {
+		t.Fatal("second batch started while the first is running")
+	}
+	pending()
+	if !strings.Contains(message(api), "签到：已确认完成") {
+		t.Fatalf("result not reported: %q", message(api))
+	}
+}
+func TestRestrictedNeverRunsTasksAndShowsFrameworkReason(t *testing.T) {
 	e, api, _ := fixture(t)
 	api.accounts = append(api.accounts, account(user, 1, 2, 1, "pad"))
 	api.settings["selected_tasks"] = []any{"签到"}
 	api.restrict = true
-	if err := e.repair(user); err == nil {
+	err := e.repair(user)
+	if err == nil {
 		t.Fatal("restriction ignored")
 	}
-	if count(api, "execute_level_tasks") != 0 {
-		t.Fatal("restricted task submitted")
+	for _, c := range api.calls {
+		if c.action == "level_task_management" && Str(c.params["operation"]) == "run" {
+			t.Fatal("restricted task submitted")
+		}
+	}
+	if err = e.replyError(user, err); err != nil {
+		t.Fatal(err)
+	}
+	if got := message(api); !strings.Contains(got, "32") {
+		t.Fatalf("level reply: %q", got)
+	}
+	if err = e.replyError(user, &RemoteError{Code: "SOMETHING", Message: "账号未在线\n请稍后"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := message(api); !strings.Contains(got, "框架提示：账号未在线 请稍后。") || strings.Contains(got, "SOMETHING") {
+		t.Fatalf("framework text: %q", got)
+	}
+	if err = e.replyError(user, &RemoteError{Code: "API_REMOVED", Status: "removed"}); err != nil || !strings.Contains(message(api), "升级插件") {
+		t.Fatal("removed API reply")
 	}
 }
 func TestLinuxPasswordlessFailureFallsBackToUploadedImage(t *testing.T) {
@@ -388,8 +620,8 @@ func TestLinuxPasswordlessFailureFallsBackToUploadedImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := last(api, "add_account")
-	if Str(p["password"]) != "" || Int(p["protocol_id"]) != 2 || Int(p["device_profile_id"]) != 9 {
-		t.Fatal("Linux/password/profile")
+	if Str(p["password"]) != "" || Int(p["protocol_id"]) != 2 || Int(p["nt"]) != 1 {
+		t.Fatal("Linux/password/mode")
 	}
 	if count(api, "scan_qr") != 1 || count(api, "auth_qr") != 0 || count(api, "upload_friend_image") != 1 || count(api, "file_transfer") != 4 {
 		t.Fatal("QR transfer or retry behavior")
@@ -408,7 +640,7 @@ func TestLinuxPasswordlessFailureFallsBackToUploadedImage(t *testing.T) {
 func TestCancelNeverOfflinesCompletedSession(t *testing.T) {
 	e, api, _ := fixture(t)
 	api.accounts = append(api.accounts, account(user, 1, 2, 1, "pad"))
-	e.setFlow(user, e.newSession("pad", "backend", 1))
+	e.setFlow(user, e.newSession("android", "backend", 1))
 	if err := e.cancel(user); err != nil {
 		t.Fatal(err)
 	}
@@ -425,13 +657,36 @@ func TestCorruptStateStopsInsteadOfForgettingOwnership(t *testing.T) {
 		t.Fatal("corrupt state accepted")
 	}
 }
+func TestLegacyDeviceStateIsDroppedOnOpen(t *testing.T) {
+	e, _, dir := fixture(t)
+	if err := e.Store.Update(func(s *State) error {
+		s.Profiles["9"] = "20000002:1"
+		s.Intents["20000002:1"] = Intent{QQ: user, PID: 1, Phase: "device_creating"}
+		s.Initialized["20000002:1"] = true
+		s.Preferred = nil
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	store, err := OpenStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.Snapshot()
+	if len(st.Profiles) != 0 || len(st.Intents) != 0 || !st.Initialized["20000002:1"] || st.Preferred == nil {
+		t.Fatalf("legacy migration: %+v", st)
+	}
+	if again, err := OpenStore(dir); err != nil || len(again.Snapshot().Intents) != 0 {
+		t.Fatal("migration not persisted", err)
+	}
+}
 func TestSenderCannotChooseAnotherAccountInPasswordOrCommand(t *testing.T) {
 	e, api, _ := fixture(t)
 	e.Handle(event(user, 1, "开始登录 30000003"))
 	if count(api, "login_account") != 0 || count(api, "add_account") != 0 {
 		t.Fatal("target injection")
 	}
-	e.setFlow(user, e.newSession("pad", "sms_code", 1))
+	e.setFlow(user, e.newSession("android", "sms_code", 1))
 	if err := e.handle(user, "30000003 登录", "30000003 登录"); err != nil {
 		t.Fatal(err)
 	}
@@ -439,25 +694,38 @@ func TestSenderCannotChooseAnotherAccountInPasswordOrCommand(t *testing.T) {
 		t.Fatal("unvalidated SMS")
 	}
 }
-func TestExpiredSessionAndProtocolZero(t *testing.T) {
+func TestExpiredSessionLegacyDefaultsAndProtocolZero(t *testing.T) {
 	e, _, _ := fixture(t)
-	f := e.newSession("pad", "password", 0)
+	f := e.newSession("android", "password", 0)
 	f.Expires = time.Now().Add(-time.Second)
 	e.setFlow(user, f)
 	if e.flow(user) != nil {
 		t.Fatal("session did not expire")
 	}
-	d := Directory{Protocols: []any{Object{"id": int64(0), "platform": "Android", "type": "Pad", "state": true}}}
-	id, err := protocol(d, "pad", nil)
-	if err != nil || id != 0 {
-		t.Fatal("protocol zero invalid")
+	d := Directory{Protocols: []Protocol{{ID: 0, Platform: "Android", Type: "Pad", Version: "9.3.75", Enabled: true}, {ID: 5, Platform: "Android", Type: "Pad", Version: "4.1.0", Enabled: true}, {ID: 6, Platform: "Android", Type: "Phone", Version: "9.3.75", Enabled: true}}}
+	opts := loginOptions(Config{}, d)
+	if len(opts) != 2 || opts[0].ID != 0 || !opts[0].NT || opts[1].ID != 5 || opts[1].NT || opts[1].Label != "TIM 4.1.0 平板" {
+		t.Fatalf("legacy defaults: %+v", opts)
+	}
+	zero := int64(0)
+	if opts = loginOptions(Config{PadProtocolID: &zero}, d); len(opts) != 1 || opts[0].ID != 0 {
+		t.Fatal("legacy pad protocol zero lost")
+	}
+	if opts = loginOptions(Config{LoginProtocols: []LoginProtocol{{ID: 5, Mode: "nt"}}}, d); len(opts) != 0 {
+		t.Fatal("NT accepted for a WT-only protocol")
+	}
+	if err := validateLoginProtocols(Config{LoginProtocols: []LoginProtocol{{ID: 5, Mode: "nt"}}}, d); err == nil {
+		t.Fatal("admin validation accepted NT for TIM")
+	}
+	if err := validateLoginProtocols(Config{LoginProtocols: []LoginProtocol{{ID: 6, Mode: "wt"}}}, d); err != nil {
+		t.Fatal(err)
 	}
 }
 
 func TestSMSUsesCurrentReturnedSignAndUserIdentity(t *testing.T) {
 	e, api, dir := fixture(t)
 	api.accounts = append(api.accounts, account(user, 1, 2, 2, "pad"))
-	e.setFlow(user, e.newSession("pad", "backend", 1))
+	e.setFlow(user, e.newSession("android", "backend", 1))
 	if err := e.acceptLogin(user, Object{"next": "security", "code": int64(140022010)}); err != nil {
 		t.Fatal(err)
 	}
@@ -482,10 +750,121 @@ func TestSMSUsesCurrentReturnedSignAndUserIdentity(t *testing.T) {
 		t.Fatal("sign persisted")
 	}
 }
+func TestWTSecurityUsesWTLoginSMSOnly(t *testing.T) {
+	e, api, _ := fixture(t)
+	api.accounts = append(api.accounts, account(user, 1, 2, 2, "pad"))
+	f := e.newSession("android", "backend", 1)
+	f.NT = false
+	e.setFlow(user, f)
+	if err := e.acceptLogin(user, Object{"next": "security"}); err != nil {
+		t.Fatal(err)
+	}
+	if count(api, "wtlogin_get_security_verify_methods") != 1 || count(api, "get_security_verify_methods") != 0 {
+		t.Fatal("WT must not call NT verification")
+	}
+	if got := message(api); !strings.Contains(got, "接收短信") || strings.Contains(got, "发送短信") || strings.Contains(got, "安全扫码") {
+		t.Fatalf("WT choices: %q", got)
+	}
+	if err := e.startSMS(user, 3); err != nil || count(api, "get_sms")+count(api, "wtlogin_get_sms") != 0 {
+		t.Fatal("WT accepted send-SMS")
+	}
+	if err := e.startSMS(user, 4); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(message(api), "138****8000") || e.flow(user).Stage != "sms_code" {
+		t.Fatal("WT SMS not requested")
+	}
+	e.Handle(event(user, 50, "654321"))
+	if p := last(api, "wtlogin_check_sms"); Str(p["code"]) != "654321" || Int(p["self_id"]) != user || count(api, "check_sms") != 0 {
+		t.Fatalf("WT check params: %v", p)
+	}
+	if e.flow(user) != nil {
+		t.Fatal("WT login not finalized")
+	}
+}
+func TestSliderLinkHeartbeatAndModeSpecificSubmit(t *testing.T) {
+	for _, nt := range []bool{true, false} {
+		e, api, _ := fixture(t)
+		api.accounts = append(api.accounts, account(user, 1, 2, 2, "pad"))
+		f := e.newSession("android", "backend", 1)
+		f.NT = nt
+		e.setFlow(user, f)
+		if err := e.acceptLogin(user, Object{"next": "slider", "slider_url": "https://ti.qq.com/x", "uuid": "u-1", "captcha_url": "https://bot.example.com/openapi/captcha/u-1"}); err != nil {
+			t.Fatal(err)
+		}
+		if count(api, "register_captcha") != 0 || !strings.Contains(message(api), "https://bot.example.com/openapi/captcha/u-1") {
+			t.Fatal("3.3.2 captcha fields not used")
+		}
+		if err := e.continueLogin(user); err != nil || !strings.Contains(message(api), "尚未完成") {
+			t.Fatal("pending slider")
+		}
+		api.captcha = Object{"status": "ready", "ticket": "private-ticket", "randstr": "private-rand"}
+		if err := e.continueLogin(user); err != nil {
+			t.Fatal(err)
+		}
+		action, unused := "ntlogin_submit_slider", "wtlogin_submit_slider"
+		if !nt {
+			action, unused = unused, action
+		}
+		if p := last(api, action); Str(p["ticket"]) != "private-ticket" || Str(p["randstr"]) != "private-rand" || count(api, unused) != 0 {
+			t.Fatalf("slider submit for nt=%v: %v", nt, p)
+		}
+		if e.flow(user) != nil || !strings.Contains(message(api), "登录成功") {
+			t.Fatal("login did not continue after slider")
+		}
+	}
+}
+func TestSliderExpiredAndBackendFallback(t *testing.T) {
+	e, api, _ := fixture(t)
+	api.accounts = append(api.accounts, account(user, 1, 2, 2, "pad"))
+	e.setFlow(user, e.newSession("android", "backend", 1))
+	if err := e.acceptLogin(user, Object{"next": "slider", "slider_url": "https://ti.qq.com/x"}); err != nil {
+		t.Fatal(err)
+	}
+	if Str(last(api, "register_captcha")["slider_url"]) != "https://ti.qq.com/x" {
+		t.Fatal("older frameworks must register the captcha")
+	}
+	api.captcha = Object{"status": "expired"}
+	if err := e.continueLogin(user); err != nil || !strings.Contains(message(api), "已过期") || e.flow(user).Stage != "backend" {
+		t.Fatal("expired captcha")
+	}
+	e.Config.SliderBackend = true
+	before := count(api, "register_captcha")
+	if err := e.acceptLogin(user, Object{"next": "slider", "slider_url": "https://ti.qq.com/x"}); err != nil {
+		t.Fatal(err)
+	}
+	if count(api, "register_captcha") != before || !strings.Contains(message(api), "后台") {
+		t.Fatal("backend fallback")
+	}
+}
+func TestSliderWatcherContinuesWithoutUserMessage(t *testing.T) {
+	e, api, _ := fixture(t)
+	api.accounts = append(api.accounts, account(user, 1, 2, 2, "pad"))
+	e.background = func(f func()) { go f() }
+	e.pollEvery = 5 * time.Millisecond
+	release, _ := e.acquire(user)
+	e.setFlow(user, e.newSession("android", "backend", 1))
+	if err := e.acceptLogin(user, Object{"next": "slider", "uuid": "u-2", "captcha_url": "https://bot.example.com/openapi/captcha/u-2"}); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	api.mu.Lock()
+	// The ticket must be taken from the heartbeat that reported it, not polled for again.
+	api.captcha = Object{"status": "ready", "ticket": "t", "randstr": "r"}
+	api.captchaOnce = true
+	api.mu.Unlock()
+	deadline := time.Now().Add(3 * time.Second)
+	for e.flow(user) != nil && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if e.flow(user) != nil || count(api, "ntlogin_submit_slider") != 1 || Str(last(api, "ntlogin_submit_slider")["ticket"]) != "t" {
+		t.Fatal("watcher did not continue the login")
+	}
+}
 func TestIdentityPhoneRequiresActualIdentityStep(t *testing.T) {
 	e, api, _ := fixture(t)
 	api.accounts = append(api.accounts, account(user, 1, 2, 2, "pad"))
-	e.setFlow(user, e.newSession("pad", "backend", 1))
+	e.setFlow(user, e.newSession("android", "backend", 1))
 	if err := e.handle(user, "身份手机号", "身份手机号"); err != nil {
 		t.Fatal(err)
 	}
@@ -512,6 +891,44 @@ func TestIdentityPhoneRequiresActualIdentityStep(t *testing.T) {
 		t.Fatal("identity confirmation mismatch")
 	}
 }
+func TestAutoLoginCommandOnlyTouchesOwnAccounts(t *testing.T) {
+	e, api, _ := fixture(t)
+	api.accounts = append(api.accounts, account(user, 1, 2, 1, "pad"), account(user, 2, 3, 0, "linux"), account(other, 1, 4, 1, "pad"))
+	e.Handle(event(user, 1, "自动登录"))
+	if count(api, "get_account_auto_login") != 2 || !strings.Contains(message(api), "QQ 9.3.75 平板：跟随框架默认") || !strings.Contains(message(api), "Linux电脑") {
+		t.Fatalf("status: %q", message(api))
+	}
+	say(e, user, 2, "自动登录 开启")
+	for _, c := range api.calls {
+		if c.action == "set_account_auto_login" && (Int(c.params["self_id"]) != user || Str(c.params["mode"]) != "on") {
+			t.Fatal("changed another account")
+		}
+	}
+	if count(api, "set_account_auto_login") != 2 || !strings.Contains(message(api), "已将自动登录设为开启") {
+		t.Fatalf("set: %q", message(api))
+	}
+	if count(api, "level_task_management") != 0 {
+		t.Fatal("auto-login command was treated as a project toggle")
+	}
+	e.Config.DisableUserAutoLogin = true
+	say(e, user, 3, "自动登录 关闭")
+	if count(api, "set_account_auto_login") != 2 || !strings.Contains(message(api), "未开放") {
+		t.Fatal("disabled self-service still changed auto-login")
+	}
+}
+func TestNewAccountAutoLoginAppliedOnlyOnCreation(t *testing.T) {
+	e, api, _ := fixture(t)
+	e.Config.NewAccountAutoLogin = "off"
+	if _, err := e.provision(user, 1, "fixture", true); err != nil {
+		t.Fatal(err)
+	}
+	if p := last(api, "set_account_auto_login"); Str(p["mode"]) != "off" || Int(p["self_id"]) != user || Int(p["protocol_id"]) != 1 {
+		t.Fatalf("auto-login not applied: %v", p)
+	}
+	if _, err := e.provision(user, 1, "fixture", true); err != nil || count(api, "set_account_auto_login") != 1 {
+		t.Fatal("existing account auto-login changed", err)
+	}
+}
 func TestNewDefaultDoesNotOverwriteExistingAndRobotCannotBecomeTarget(t *testing.T) {
 	e, api, _ := fixture(t)
 	api.accounts = append(api.accounts, account(user, 1, 2, 1, "pad"))
@@ -527,140 +944,7 @@ func TestNewDefaultDoesNotOverwriteExistingAndRobotCannotBecomeTarget(t *testing
 		t.Fatal("robot managed itself")
 	}
 }
-
-func (f *fakeAPI) hasCreated() bool {
-	for _, p := range f.profiles {
-		if Str(Obj(p)["name"]) == "fixture-created" {
-			return true
-		}
-	}
-	return false
-}
-func TestAutomaticDeviceCreationIndependentPadLinuxAndExisting(t *testing.T) {
-	e, api, _ := fixture(t)
-	api.profiles = []any{Object{"id": int64(1)}}
-	pad, err := e.ensureAccount(user, "pad", "fixture")
-	if err != nil {
-		t.Fatal(err)
-	}
-	linux, err := e.ensureAccount(user, "linux", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if pad.Device == linux.Device || count(api, "create_device_profile") != 2 {
-		t.Fatal("devices must be independent")
-	}
-	if _, err = e.ensureAccount(user, "pad", "fixture"); err != nil || count(api, "create_device_profile") != 2 {
-		t.Fatal("existing device replaced", err)
-	}
-	for _, c := range api.calls {
-		for _, k := range []string{"node", "node_id", "nodeId", "proxy"} {
-			if _, ok := c.params[k]; ok {
-				t.Fatal("removed routing parameter", c.action)
-			}
-		}
-		if c.action == "create_device_profile" && len(c.params) != 0 {
-			t.Fatal("creation takes no parameters")
-		}
-	}
-}
-func TestUnknownDeviceCreationBlocksReplayAcrossRestart(t *testing.T) {
-	for _, malformed := range []bool{false, true} {
-		t.Run(fmt.Sprint(malformed), func(t *testing.T) {
-			e, api, dir := fixture(t)
-			api.profiles = []any{}
-			api.createMalformed = malformed
-			if !malformed {
-				api.createErr = &RemoteError{Code: "IPC_TIMEOUT", Uncertain: true}
-			}
-			if _, err := e.ensureAccount(user, "pad", "fixture"); !uncertain(err) {
-				t.Fatal(err)
-			}
-			store, err := OpenStore(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
-			e.Store = store
-			if _, err = e.ensureAccount(user, "pad", "fixture"); !uncertain(err) {
-				t.Fatal(err)
-			}
-			if count(api, "create_device_profile") != 1 || count(api, "add_account") != 0 {
-				t.Fatal("uncertain request replayed")
-			}
-			// Administrator reconciles through the framework: a real unique account resolves the intent.
-			api.contextFailAfterCreate = false
-			api.accounts = append(api.accounts, account(user, 1, 10, 0, "pad"))
-			if _, err = e.ensureAccount(user, "pad", "fixture"); err != nil {
-				t.Fatal(err)
-			}
-			if len(e.Store.Snapshot().Intents) != 0 {
-				t.Fatal("manual reconciliation did not resolve intent")
-			}
-		})
-	}
-}
-func TestDefinitiveCreateRejectionCanRetry(t *testing.T) {
-	e, api, _ := fixture(t)
-	api.profiles = []any{}
-	api.createErr = &RemoteError{Code: "DENIED", Status: "restricted"}
-	if _, err := e.ensureAccount(user, "pad", "fixture"); err == nil {
-		t.Fatal("ignored rejection")
-	}
-	if len(e.Store.Snapshot().Intents) != 0 || count(api, "add_account") != 0 {
-		t.Fatal("rejection left intent or created account")
-	}
-	api.createErr = nil
-	if _, err := e.ensureAccount(user, "pad", "fixture"); err != nil {
-		t.Fatal(err)
-	}
-}
-func TestCreatedDeviceReservationSurvivesRefreshFailure(t *testing.T) {
-	e, api, dir := fixture(t)
-	api.profiles = []any{Object{"id": int64(1)}}
-	api.contextFailAfterCreate = true
-	if _, err := e.ensureAccount(user, "pad", "fixture"); err == nil {
-		t.Fatal("refresh failure ignored")
-	}
-	store, err := OpenStore(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.Store = store
-	api.contextFailAfterCreate = false
-	if _, err = e.ensureAccount(user, "pad", "fixture"); err != nil {
-		t.Fatal(err)
-	}
-	if count(api, "create_device_profile") != 1 {
-		t.Fatal("lost created reservation")
-	}
-}
-func TestCreatedDeviceOccupiedByAnotherToolStopsAccountCreation(t *testing.T) {
-	e, api, _ := fixture(t)
-	api.profiles = []any{}
-	api.stealCreated = true
-	if _, err := e.ensureAccount(user, "pad", "fixture"); err == nil {
-		t.Fatal("shared device accepted")
-	}
-	if count(api, "add_account") != 0 {
-		t.Fatal("shared device bound")
-	}
-}
-func TestDefinitiveAccountRejectionRetainsDeviceForRetry(t *testing.T) {
-	e, api, _ := fixture(t)
-	api.profiles = []any{}
-	api.addErr = &RemoteError{Code: "DENIED", Status: "restricted"}
-	if _, err := e.ensureAccount(user, "pad", "fixture"); err == nil {
-		t.Fatal("ignored rejection")
-	}
-	api.addErr = nil
-	if _, err := e.ensureAccount(user, "pad", "fixture"); err != nil {
-		t.Fatal(err)
-	}
-	if count(api, "create_device_profile") != 1 {
-		t.Fatal("created extra device after account rejection")
-	}
-}
-func TestFrameworkContextRejectsLegacyAndIncompleteSnapshots(t *testing.T) {
+func TestFrameworkContextRejectsLegacyAndSkipsOfficialBots(t *testing.T) {
 	for _, ctx := range []Object{
 		{"api_version": int64(2), "scope": "node", "accounts": []any{}, "protocols": []any{}},
 		{"api_version": int64(2), "scope": "framework", "protocols": []any{}},
@@ -669,25 +953,25 @@ func TestFrameworkContextRejectsLegacyAndIncompleteSnapshots(t *testing.T) {
 			t.Fatal("invalid context accepted")
 		}
 	}
-	if _, err := directory(Object{"api_version": int64(2), "scope": "framework", "accounts": []any{}, "protocols": []any{}}); err != nil {
-		t.Fatal(err)
+	official := Object{"self_id": int64(102000001), "protocol": Object{"id": int64(9), "platform": "OfficialBot", "type": "WebSocket"}, "status": int64(1)}
+	d, err := directory(Object{"api_version": int64(2), "scope": "framework", "accounts": []any{official, account(user, 1, 0, 1, "pad")}, "protocols": []any{}})
+	if err != nil || len(d.Bots) != 1 || d.Bots[0].Kind != "android" {
+		t.Fatal("official bot or device-less account handling", err)
 	}
 }
-
-func TestConcurrentProvisioningCreatesIndependentDevices(t *testing.T) {
+func TestConcurrentProvisioningCreatesIndependentAccounts(t *testing.T) {
 	e, api, _ := fixture(t)
-	api.profiles = []any{}
 	errs := make(chan error, 2)
 	for _, qq := range []int64{user, other} {
-		go func(qq int64) { _, err := e.ensureAccount(qq, "pad", "fixture"); errs <- err }(qq)
+		go func(qq int64) { _, err := e.provision(qq, 1, "fixture", true); errs <- err }(qq)
 	}
 	for i := 0; i < 2; i++ {
 		if err := <-errs; err != nil {
 			t.Fatal(err)
 		}
 	}
-	if count(api, "create_device_profile") != 2 || len(e.Store.Snapshot().Profiles) != 2 {
-		t.Fatal("concurrent allocation lost device claims")
+	if count(api, "add_account") != 2 {
+		t.Fatal("concurrent provisioning")
 	}
 }
 func TestLinuxAuthorizationRejectionNeverFallsThroughToQR(t *testing.T) {
@@ -775,7 +1059,7 @@ func TestRepairChecksMembershipSignInAndCurrentTaskCatalog(t *testing.T) {
 	e, api, _ := fixture(t)
 	api.accounts = append(api.accounts, account(user, 1, 2, 1, "pad"))
 	const signIn = "会员官网连续签到奖励"
-	const yuanbao = "去元宝体验技能"
+	const yuanbao = "去元宝提问1次"
 	const removed = "去京东浏览15秒商品"
 	api.settings["selected_tasks"] = []any{signIn, yuanbao, removed, "状态缺失", "不可补挂"}
 	api.supported = []any{signIn, yuanbao, "状态缺失", "不可补挂"}
@@ -791,7 +1075,120 @@ func TestRepairChecksMembershipSignInAndCurrentTaskCatalog(t *testing.T) {
 	if err := e.repair(user); err != nil {
 		t.Fatal(err)
 	}
-	if batch := stringsList(last(api, "execute_level_tasks")["tasks"]); len(batch) != 1 || batch[0] != yuanbao {
+	if batch := stringsList(last(api, "level_task_management")["tasks"]); len(batch) != 1 || batch[0] != yuanbao {
 		t.Fatalf("unexpected batch: %v", batch)
+	}
+}
+
+func TestOrdinaryChatNeverQueriesFramework(t *testing.T) {
+	e, api, _ := fixture(t)
+	say(e, user, 1, "你好")
+	say(e, user, 2, "今天天气不错")
+	if len(api.calls) != 0 {
+		t.Fatalf("ordinary chat reached the framework: %v", api.calls)
+	}
+	say(e, user, 3, "等级菜单")
+	if count(api, "send_friend_msg") != 1 {
+		t.Fatal("command not handled")
+	}
+}
+func TestOpenSessionTakesPrecedenceOverPendingAccount(t *testing.T) {
+	e, api, _ := fixture(t)
+	api.accounts = append(api.accounts, account(user, 1, 2, 2, "pad"))
+	f := e.newSession("android", "slider", 1)
+	e.setFlow(user, f)
+	if err := e.startLogin(user); err != nil {
+		t.Fatal(err)
+	}
+	if e.flow(user) != f || !strings.Contains(message(api), "已有操作尚未完成") {
+		t.Fatalf("unexpected reply %q", message(api))
+	}
+}
+func TestDefiniteLoginFailureEndsSessionUncertainKeepsIt(t *testing.T) {
+	e, api, _ := fixture(t)
+	api.addErr = &RemoteError{Code: "TIER_CAPABILITY_FORBIDDEN", Status: "restricted"}
+	if err := e.startLogin(user); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.password(user, "fixture"); err == nil {
+		t.Fatal("rejection ignored")
+	}
+	if e.flow(user) != nil {
+		t.Fatal("a rejected creation must end the session so the user can start again")
+	}
+	api.addErr = nil
+	api.loginErr = &RemoteError{Code: "IPC_TIMEOUT", Uncertain: true}
+	if err := e.startLogin(user); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.password(user, "fixture"); !uncertain(err) {
+		t.Fatal(err)
+	}
+	if f := e.flow(user); f == nil || f.Stage != "backend" || count(api, "login_account") != 1 {
+		t.Fatal("an uncertain login must keep the session for 继续验证 and never replay")
+	}
+}
+func TestLoginDoneWaitsBrieflyForOnlineStatus(t *testing.T) {
+	e, api, _ := fixture(t)
+	e.settle = time.Millisecond
+	api.loginDone = true
+	if err := e.startLogin(user); err != nil {
+		t.Fatal(err)
+	}
+	// password reads the context twice before login_account; online() then reads it once
+	// immediately and again after each settle wait.
+	reads := count(api, "get_account_management_context")
+	api.onlineAfter = 5
+	if err := e.password(user, "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	if e.flow(user) != nil || !strings.Contains(message(api), "登录成功") {
+		t.Fatalf("done login not confirmed after %d reads: %q", count(api, "get_account_management_context")-reads, message(api))
+	}
+}
+func TestExistingLinuxInstanceKeepsItsConfiguration(t *testing.T) {
+	e, api, _ := fixture(t)
+	api.accounts = append(api.accounts, account(user, 2, 3, 0, "linux"))
+	if err := e.startLinux(user); err != nil {
+		t.Fatal(err)
+	}
+	if count(api, "update_account")+count(api, "add_account") != 0 || Int(last(api, "login_account")["protocol_id"]) != 2 {
+		t.Fatal("existing Linux instance must be logged in as configured")
+	}
+}
+func TestOnlineAccountBeatsRememberedProtocol(t *testing.T) {
+	e, api, _ := fixture(t)
+	multiProtocol(e, api)
+	api.accounts = append(api.accounts, account(user, 1, 2, 0, "pad"), account(user, 0, 3, 1, "phone"))
+	if err := e.prefer(user, 1); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := e.dir()
+	if b := e.userAccount(d, user); b == nil || b.PID != 0 {
+		t.Fatal("offline remembered account hid the online one")
+	}
+	api.setStatus(user, 0, 0)
+	d, _ = e.dir()
+	if b := e.userAccount(d, user); b == nil || b.PID != 1 {
+		t.Fatal("remembered protocol not preferred among offline accounts")
+	}
+}
+func TestSeenEventsEvictOldestAtCapacity(t *testing.T) {
+	e, _, _ := fixture(t)
+	old := time.Now().Unix() - 100
+	if err := e.Store.Update(func(s *State) error {
+		for i := 0; i < 20000; i++ {
+			s.Seen[strconv.Itoa(i)] = old
+		}
+		s.Seen["0"] = old - 1
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !e.Store.Admit("fresh-event") || e.Store.Admit("fresh-event") {
+		t.Fatal("capacity blocked new messages or replay accepted")
+	}
+	if _, ok := e.Store.Snapshot().Seen["0"]; ok {
+		t.Fatal("oldest entry kept")
 	}
 }

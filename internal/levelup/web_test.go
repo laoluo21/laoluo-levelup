@@ -145,15 +145,19 @@ func TestWebSavesHotConfigAndPreservesDataDirectory(t *testing.T) {
 		t.Fatal("web settings mutated native account")
 	}
 }
-func TestWebRejectsPhoneOfflineAndCredentialURL(t *testing.T) {
+func TestWebRobotMayBePhoneButMustBeOnlineAndCredentialURLRejected(t *testing.T) {
 	w := webTest(t)
 	w.setup(t)
-	w.api.accounts = append(w.api.accounts, account(other, 0, 2, 1, "phone"))
+	w.api.accounts = append(w.api.accounts, account(other, 0, 2, 0, "phone"))
 	next := w.e.CurrentConfig()
 	next.BotQQ = other
 	status, _ := w.request(t, "/api/config", next, w.csrf, "")
 	if status != 400 || w.e.CurrentConfig().BotQQ != robot {
-		t.Fatal("phone became robot")
+		t.Fatal("offline robot accepted")
+	}
+	w.api.setStatus(other, 0, 1)
+	if status, _ = w.request(t, "/api/config", next, w.csrf, ""); status != 200 || w.e.CurrentConfig().BotQQ != other {
+		t.Fatal("online phone robot rejected", status)
 	}
 	next = w.e.CurrentConfig()
 	next.AdminURL = "https://example.com/initialize?setup=secret"
@@ -166,7 +170,7 @@ func TestWebBlocksRobotChangeDuringVerificationButAllowsPreferences(t *testing.T
 	w := webTest(t)
 	w.setup(t)
 	w.api.accounts = append(w.api.accounts, account(other, 1, 2, 1, "pad"))
-	w.e.setFlow(user, w.e.newSession("pad", "password", 1))
+	w.e.setFlow(user, w.e.newSession("android", "password", 1))
 	next := w.e.CurrentConfig()
 	next.BotQQ = other
 	status, _ := w.request(t, "/api/config", next, w.csrf, "")
@@ -289,7 +293,7 @@ func TestAdminConfiguredProtocolZeroIsPreserved(t *testing.T) {
 	b := account(other, 0, 3, 1, "pad")
 	w.api.accounts = append(w.api.accounts, b)
 	d, _ := w.e.dir()
-	bot, err := findConfiguredBot(d, other, "pad", &zero)
+	bot, err := findConfiguredBot(d, other, "android", &zero)
 	if err != nil || bot == nil || bot.PID != 0 {
 		t.Fatal("protocol zero lost")
 	}
@@ -301,11 +305,12 @@ func TestWebPreview(t *testing.T) {
 		t.Skip("manual visual preview")
 	}
 	w := webTest(t)
-	w.api.profiles = []any{}
-	for id := int64(1); id <= 100; id++ {
-		w.api.profiles = append(w.api.profiles, Object{"id": id})
-	}
+	w.api.protocols = append(w.api.protocols, protocolEntry(3, "Android", "Pad", "9.3.90"), protocolEntry(4, "Android", "Pad", "4.1.0"))
 	w.api.accounts = append(w.api.accounts, account(user, 1, 2, 1, "pad"), account(user, 2, 3, 0, "linux"), account(other, 0, 4, 1, "phone"))
+	for i, name := range []string{"等级小助手", "测试用户", "测试用户", "<b>备用号</b>"} {
+		Obj(w.api.accounts[i])["nickname"] = name
+	}
+	w.api.supported = append(w.api.supported, "去日签卡打一次卡", "会员官网连续签到奖励", "去元宝提问1次")
 	info := Object{"url": w.server.URL, "code": w.a.InitialCode, "password": "preview-admin-password", "config_path": w.path}
 	raw, _ := json.Marshal(info)
 	if err := os.WriteFile("/tmp/laoluo-ui-preview-access.json", raw, 0600); err != nil {
@@ -335,7 +340,7 @@ func TestWebTemplateCatalogUsesOfficialStatusAndRequiresSession(t *testing.T) {
 	if status, _ := w.request(t, "/api/project-catalog", input, "", ""); status != 403 {
 		t.Fatal("project catalog accepted missing CSRF", status)
 	}
-	w.api.accounts = append(w.api.accounts, account(user, 1, 2, 0, "pad"), account(other, 0, 3, 1, "phone"))
+	w.api.accounts = append(w.api.accounts, account(user, 1, 2, 0, "pad"), account(other, 0, 3, 0, "phone"))
 	for _, invalid := range []Object{{"qq": robot}, {"qq": user, "protocol_id": 1}, {"qq": other, "protocol_id": 0}} {
 		if status, _ := w.request(t, "/api/project-catalog", invalid, w.csrf, ""); status != 400 {
 			t.Fatal("invalid catalog account accepted", status)
@@ -403,5 +408,81 @@ func TestWebSavesTemplatesAndRetainsThemForOlderClients(t *testing.T) {
 	var persisted Config
 	if err != nil || json.Unmarshal(raw, &persisted) != nil || len(persisted.ReplyTemplates) != 0 || len(persisted.TaskAliases) != 0 {
 		t.Fatal("default templates were not restored in persistent config")
+	}
+}
+
+func TestWebLoginProtocolsAreValidatedAgainstCatalogAndKeptForOlderClients(t *testing.T) {
+	w := webTest(t)
+	w.setup(t)
+	w.api.protocols = append(w.api.protocols, protocolEntry(3, "Android", "Pad", "9.3.90"), protocolEntry(4, "Android", "Pad", "4.1.0"))
+	_, st := w.request(t, "/api/status", nil, "", "")
+	byID := map[int64]Object{}
+	for _, p := range Arr(st["protocols"]) {
+		byID[Int(Obj(p)["id"])] = Obj(p)
+	}
+	if tim := byID[4]; tim == nil || Bool(tim["nt"]) || !Bool(tim["wt"]) || Str(tim["default_mode"]) != "wt" || Str(tim["label"]) != "TIM 4.1.0 平板" {
+		t.Fatalf("TIM catalog entry: %v", byID[4])
+	}
+	if pad := byID[1]; pad == nil || !Bool(pad["nt"]) || !Bool(pad["wt"]) || Str(pad["default_mode"]) != "nt" {
+		t.Fatalf("9.3.75 catalog entry: %v", byID[1])
+	}
+	if linux := byID[2]; linux == nil || Str(linux["kind"]) != "linux" {
+		t.Fatal("linux catalog entry")
+	}
+	if len(Arr(st["login_options"])) != 3 {
+		t.Fatalf("legacy defaults should open every enabled Pad: %v", st["login_options"])
+	}
+	next := w.e.CurrentConfig()
+	for _, invalid := range [][]LoginProtocol{
+		{{ID: 4, Mode: "nt"}},
+		{{ID: 2, Mode: "nt"}},
+		{{ID: 9, Mode: "wt"}},
+		{{ID: 1, Mode: "nt"}, {ID: 1, Mode: "wt"}},
+		{{ID: 1, Mode: "xx"}},
+		{{ID: 1, Mode: "nt", Name: "多行\n名称"}},
+	} {
+		next.LoginProtocols = invalid
+		if status, _ := w.request(t, "/api/config", next, w.csrf, ""); status != 400 {
+			t.Fatalf("accepted %v", invalid)
+		}
+	}
+	next.LoginProtocols = []LoginProtocol{{ID: 4, Mode: "wt", Name: "TIM平板"}, {ID: 0, Mode: "wt"}}
+	next.NewAccountAutoLogin = "on"
+	if status, _ := w.request(t, "/api/config", next, w.csrf, ""); status != 200 {
+		t.Fatal("valid protocols rejected", status)
+	}
+	next.NewAccountAutoLogin = "maybe"
+	if status, _ := w.request(t, "/api/config", next, w.csrf, ""); status != 400 {
+		t.Fatal("invalid auto-login mode accepted")
+	}
+	older := Object{"bot_qq": robot, "session_minutes": 15}
+	if status, _ := w.request(t, "/api/config", older, w.csrf, ""); status != 200 {
+		t.Fatal("older client could not save", status)
+	}
+	if got := w.e.CurrentConfig().LoginProtocols; len(got) != 2 || got[0].ID != 4 || got[0].Name != "TIM平板" || got[1].ID != 0 || got[1].Mode != "wt" {
+		t.Fatalf("older client dropped login protocols: %+v", got)
+	}
+	closed := w.e.CurrentConfig()
+	closed.LoginProtocols = []LoginProtocol{}
+	if status, _ := w.request(t, "/api/config", closed, w.csrf, ""); status != 200 || w.e.CurrentConfig().LoginProtocols == nil {
+		t.Fatal("an empty list must close login, not restore defaults")
+	}
+}
+
+func TestWebSavesSettingsWhileRobotOfflineButNewRobotMustBeOnline(t *testing.T) {
+	w := webTest(t)
+	w.setup(t)
+	w.api.setStatus(robot, 1, 0)
+	next := w.e.CurrentConfig()
+	next.QuickLogin = !next.QuickLogin
+	next.ReplyTemplates = map[string]string{"pad_start": "开始吧"}
+	if status, r := w.request(t, "/api/config", next, w.csrf, ""); status != 200 {
+		t.Fatal("offline robot blocked unrelated settings", status, r)
+	}
+	w.api.accounts = append(w.api.accounts, account(other, 1, 2, 0, "pad"))
+	next = w.e.CurrentConfig()
+	next.BotQQ = other
+	if status, _ := w.request(t, "/api/config", next, w.csrf, ""); status != 400 || w.e.CurrentConfig().BotQQ != robot {
+		t.Fatal("offline new robot accepted")
 	}
 }
