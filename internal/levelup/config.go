@@ -56,10 +56,19 @@ func ValidateConfig(c Config, allowUnset bool) error {
 	return validateReplyTemplates(c.ReplyTemplates)
 }
 
-// validateLoginProtocols checks the administrator's choices against the live catalog.
-func validateLoginProtocols(c Config, d Directory) error {
+// validateLoginProtocols checks the administrator's choices against the live catalog. A protocol
+// that was already open (saved) and has since been retired by Mengka is never offered to users,
+// so it must not block saving other settings; the admin page asks to replace it.
+func validateLoginProtocols(c Config, d Directory, saved []LoginProtocol) error {
+	known := map[int64]bool{}
+	for _, lp := range saved {
+		known[lp.ID] = true
+	}
 	for _, lp := range c.LoginProtocols {
 		p, ok := d.protocolByID(lp.ID)
+		if known[lp.ID] && (!ok || !p.Enabled) {
+			continue
+		}
 		if !ok || !p.Enabled || !p.Android() {
 			return fmt.Errorf("协议ID %d 不是框架中已启用的 Android 协议", lp.ID)
 		}
@@ -128,11 +137,11 @@ func (e *Engine) SaveConfig(path string, c Config) error {
 		// A new robot must be online. Keeping the current one never blocks other settings,
 		// so templates and protocols can still be edited while the robot is offline.
 		robotChanged := old.BotQQ != c.BotQQ || !reflect.DeepEqual(old.BotProtocolID, c.BotProtocolID)
-		b, err := findConfiguredBot(d, c.BotQQ, "android", c.BotProtocolID)
+		b, err := configuredRobot(d, c)
 		if robotChanged && (err != nil || b == nil || b.Status != 1) {
 			return errors.New("机器人必须是当前框架中已在线、唯一明确的 Android 实例；同号有多个协议时请选择机器人协议")
 		}
-		if err = validateLoginProtocols(c, d); err != nil {
+		if err = validateLoginProtocols(c, d, old.LoginProtocols); err != nil {
 			return err
 		}
 		if _, err = protocol(d, "linux", c.LinuxProtocolID); err != nil {

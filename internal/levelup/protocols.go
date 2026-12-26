@@ -8,8 +8,9 @@ import (
 
 // Protocol is one entry of the official get_protocol_list catalog (also embedded in
 // get_account_management_context). Mengka only exposes platform, type, version and state;
-// which login modes a version accepts is not published by the API, so the known framework
-// rules (Mengka 3.3.8+: QQ 9.3.90 and TIM 4.1.0 are WT-only; Linux is NT-only) live here.
+// which login modes a version accepts is not published by the API, so the documented framework
+// rules (Mengka 3.8.0+: QQ 9.3.95 takes NT or WT, TIM 4.1.0 is WT-only, Linux is NT-only) live
+// here. QQ 9.3.90 left the catalog in 3.6.3; its WT-only rule only describes leftover accounts.
 type Protocol struct {
 	ID       int64
 	Platform string
@@ -181,6 +182,31 @@ func findConfiguredBot(d Directory, qq int64, kind string, pid *int64) (*Bot, er
 		}
 	}
 	return nil, nil
+}
+
+// configuredRobot finds the robot account. Mengka removes protocols now and then (9.3.90 in
+// 3.6.3): once the pinned protocol has left the catalog, the only other Android instance of the
+// same QQ takes over, so a robot that was logged in again on a current protocol keeps answering.
+func configuredRobot(d Directory, c Config) (*Bot, error) {
+	if c.BotProtocolID != nil {
+		if p, ok := d.protocolByID(*c.BotProtocolID); !ok || !p.Enabled {
+			var moved *Bot
+			for i := range d.Bots {
+				b := &d.Bots[i]
+				if b.QQ != c.BotQQ || b.Kind != "android" || b.PID == *c.BotProtocolID {
+					continue
+				}
+				if moved != nil {
+					return nil, errors.New("AMBIGUOUS_ACCOUNT")
+				}
+				moved = b
+			}
+			if moved != nil {
+				return moved, nil
+			}
+		}
+	}
+	return findConfiguredBot(d, c.BotQQ, "android", c.BotProtocolID)
 }
 
 // protocol picks the enabled Linux protocol (Mengka ships one Linux build).

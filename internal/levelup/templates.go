@@ -26,13 +26,14 @@ var fixedCommands = map[string]bool{
 	"等级菜单": true, "开始登录": true, "立即补挂": true, "项目开关": true,
 	"电脑登录": true, "继续验证": true, "取消操作": true, "身份手机号": true,
 	"接收短信": true, "发送短信": true, "安全扫码": true, "已发送": true, "查询二维码": true,
-	"自动登录": true, "自动登录 默认": true,
+	"自动登录": true, "自动登录 默认": true, "我的等级": true,
 }
 
-// optionalTokens were added to existing replies after v0.3.6. Saved custom text from older
+// optionalTokens may be left out; most were added to existing replies after v0.3.6. Saved custom text from older
 // versions stays valid without them; new text may include them.
 var optionalTokens = map[string]map[string]bool{
-	"menu":             {"自动登录": true},
+	"menu":             {"自动登录": true, "我的等级": true},
+	"level_info":       {"升级提示": true},
 	"error_generic":    {"框架说明": true},
 	"error_tier":       {"框架说明": true},
 	"error_restricted": {"框架说明": true},
@@ -47,15 +48,16 @@ var tokenPattern = regexp.MustCompile(`\{\{([^{}\n]+)\}\}`)
 var previewTokenValues = map[string]string{
 	"项目列表": "日签打卡-开启✅\n电脑在线-关闭❌", "项目示例": "日签打卡",
 	"项目名称": "日签打卡", "项目状态": "开启", "提交数量": "2", "补挂项目": "日签打卡\n会员签到",
-	"电脑上线提示": "\n电脑在线未确认时，可发送“电脑登录”手动登录电脑。", "账号类型": "QQ 9.3.75 平板",
-	"协议列表": "1. QQ 9.3.75 平板（NT）\n2. TIM 4.1.0 平板（WT）", "序号": "1", "协议名称": "QQ 9.3.75 平板",
+	"电脑上线提示": "\n电脑在线未确认时，可发送“电脑登录”手动登录电脑。", "账号类型": "QQ 9.3.95 平板",
+	"协议列表": "1. QQ 9.3.95 平板（NT）\n2. TIM 4.1.0 平板（WT）", "序号": "1", "协议名称": "QQ 9.3.95 平板",
 	"登录方式": "NT", "验证链接": "https://mengka.example.com/openapi/captcha/示例", "手机号": "138****8000",
-	"自动登录列表": "QQ 9.3.75 平板：开启\nLinux电脑：跟随框架默认", "自动登录状态": "开启",
+	"自动登录列表": "QQ 9.3.95 平板：开启\nLinux电脑：跟随框架默认", "自动登录状态": "开启",
 	"结果列表": "日签打卡：已确认完成✅\n会员签到：已执行，等待QQ确认", "项目结果": "已确认完成✅",
 	"框架说明":   "框架提示：当前 QQ 等级为 20 级，此 API 至少需要 32 级。",
 	"可用验证指令": "接收短信 | 安全扫码", "后台地址": "\n后台地址：https://mengka.example.com",
 	"账号状态": "当前没有插件验证会话。\nQQ已在线。", "短信接收号码": "10690000",
 	"短信内容": "示例短信内容", "当前等级": "20", "所需等级": "32",
+	"等级": "32", "活跃天数": "1165.5", "升级提示": "\n距离下一级约还需 55.5 天活跃。", "剩余天数": "55.5",
 }
 
 var replyCatalog, repliesByID = buildReplyCatalog()

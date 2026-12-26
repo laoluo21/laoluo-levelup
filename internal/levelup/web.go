@@ -492,7 +492,7 @@ func (a *AdminWeb) status() Object {
 	}
 	meta := Object{"bots": bots, "protocols": protocols, "login_options": options, "account_count": len(d.Bots), "bot_state": "unconfigured"}
 	if c.BotQQ != 0 {
-		b, err := findConfiguredBot(d, c.BotQQ, "android", c.BotProtocolID)
+		b, err := configuredRobot(d, c)
 		state := "missing"
 		if err == nil && b != nil {
 			state = "offline"

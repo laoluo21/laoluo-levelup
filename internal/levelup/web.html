@@ -496,11 +496,19 @@ function aliasProblem() {
 }
 
 /* ---------- Helpers for status ---------- */
+function retiredId(id) { const known = androidProtocols(); return known.length > 0 && !known.some(p => p.id === id); }
+function robotRetired(cfg) { return Boolean(cfg?.bot_qq) && cfg.bot_protocol_id !== null && cfg.bot_protocol_id !== undefined && retiredId(cfg.bot_protocol_id); }
+function retiredOpen(cfg = S.draft) { return (Array.isArray(cfg?.login_protocols) ? cfg.login_protocols : []).filter(lp => retiredId(lp.id)); }
 function bots() { return S.status?.bots || []; }
 function selectedBot(cfg = S.draft) {
   if (!cfg || !cfg.bot_qq) return null;
   const same = bots().filter(b => b.qq === cfg.bot_qq);
-  if (cfg.bot_protocol_id !== null && cfg.bot_protocol_id !== undefined) return same.find(b => b.protocol_id === cfg.bot_protocol_id) || null;
+  if (cfg.bot_protocol_id !== null && cfg.bot_protocol_id !== undefined) {
+    // Like the plugin: when Mengka retired the pinned protocol, the QQ's only other instance takes over.
+    const moved = robotRetired(cfg) ? same.filter(b => b.protocol_id !== cfg.bot_protocol_id) : [];
+    if (moved.length) return moved.length === 1 ? moved[0] : null;
+    return same.find(b => b.protocol_id === cfg.bot_protocol_id) || null;
+  }
   return same.length === 1 ? same[0] : null;
 }
 function botName(b) { return b ? (b.nickname || 'QQ ' + b.qq) : '等级机器人'; }
@@ -583,8 +591,10 @@ function viewOverview() {
     : st.bot_state === 'online' ? `当前机器人：${esc(botName(savedBot))}（${saved.bot_qq}），在线。`
     : st.bot_state === 'offline' ? `机器人 ${saved.bot_qq} 目前离线，用户发消息不会有回复。请先在 Mengka 后台登录它。`
     : st.bot_state === 'missing' ? `框架里找不到机器人 ${saved.bot_qq}，请重新选择。` : '暂时无法确认机器人状态。';
-  const protoDesc = legacyProtocols() && opts.length ? `沿用旧版默认，当前开放 ${opts.length} 个协议。请确认一次并保存。`
-    : opts.length ? `已开放 ${opts.length} 个：${esc(opts.map(o => o.label + '（' + o.mode.toUpperCase() + '）').join('、'))}。`
+  const retired = retiredOpen(saved).map(lp => lp.id).join('、');
+  const protoDesc = retired && !opts.length ? `原来开放的协议（ID ${retired}）已被 Mengka 停用，用户现在无法登录。请重新开放一个，建议选平板。`
+    : legacyProtocols() && opts.length ? `沿用旧版默认，当前开放 ${opts.length} 个协议。请确认一次并保存。`
+    : opts.length ? `已开放 ${opts.length} 个：${esc(opts.map(o => o.label + '（' + o.mode.toUpperCase() + '）').join('、'))}。${retired ? `另有已停用的协议（ID ${retired}），用户看不到，可以移除。` : ''}`
     : '还没有开放任何协议，用户发送“开始登录”会提示暂未开放。';
   const sliderDesc = saved.slider_backend ? '滑块验证：提示用户到 Mengka 后台完成。'
     : '滑块验证：把官方验证链接私聊发给用户。需要 Mengka 已配置公网地址（<code>MENGKA_PUBLIC_URL</code>）。';
@@ -612,7 +622,7 @@ function viewOverview() {
   const howto = `<ol class="howto">
     <li><span>用户添加机器人为 QQ 好友，私聊发送 <b>等级菜单</b>。</span></li>
     <li><span>发送 <b>开始登录</b>，选择协议并发送 QQ 密码，按提示完成验证。</span></li>
-    <li><span>登录成功后，用 <b>项目开关</b> 选择要做的等级项目，发送 <b>立即补挂</b> 执行。</span></li>
+    <li><span>登录成功后，用 <b>项目开关</b> 选择要做的等级项目，发送 <b>立即补挂</b> 执行；发送 <b>我的等级</b> 查看等级和活跃天数。</span></li>
     <li><span>每个人只能操作自己正在私聊的那个 QQ。插件不保存密码和验证码。</span></li>
   </ol>`;
   return `${isDirty() ? `<div class="notice warn">${icon('alert')}<span>有修改还没保存。概览显示的是插件当前正在使用的配置。</span></div>` : ''}
@@ -648,6 +658,7 @@ function viewRobot() {
       <span class="tick">${icon('check')}</span></button>`;
   const body = `
     ${missing ? `<div class="notice warn">${icon('alert')}<span>当前配置的机器人 ${d.bot_qq} 在框架中没有找到${d.bot_protocol_id !== null ? '（协议 ID ' + d.bot_protocol_id + '）' : ''}，请重新选择。</span></div>` : ''}
+    ${current && robotRetired(d) ? `<div class="notice warn">${icon('alert')}<span>原来选择的协议（ID ${d.bot_protocol_id}）已被 Mengka 停用，机器人现在自动使用 ${esc(current.label)}。点一下它的卡片并保存，即可固定下来。</span></div>` : ''}
     ${list.length ? `<div class="choices">${cards}${pause}</div>`
       : `<div class="empty">框架里还没有手机或平板 QQ 账号。请先到 Mengka 后台登录一个 QQ，再回来刷新。</div><div class="choices">${pause}</div>`}
     <div class="notice accent">${icon('info')}<span>机器人可以是任意在线的手机或平板 QQ（NT、WT 均可）。它只处理好友私聊，用户只能操作自己的 QQ。
@@ -678,9 +689,10 @@ function viewLogin() {
   } else {
     const open = list.map(lp => ({lp, p: android.find(x => x.id === lp.id)}));
     const closed = android.filter(p => !list.some(lp => lp.id === p.id)).map(p => ({lp: null, p}));
+    const shown = openOptions();
     const rows = [...open, ...closed].map(({lp, p}, index) => {
       if (!p) {
-        return `<div class="proto"><span></span><div><div class="pname">协议 ID ${lp.id}</div><div class="pmeta">框架中已停用或不存在，用户不会看到它</div></div><span></span><span></span>
+        return `<div class="proto"><span></span><div><div class="pname">协议 ID ${lp.id}</div><div class="pmeta">已被 Mengka 停用，用户不会看到它，可以移除</div></div><span></span><span></span>
           <button type="button" class="btn sm danger" data-act="proto-toggle" data-id="${lp.id}">移除</button></div>`;
       }
       const isOpen = Boolean(lp);
@@ -688,17 +700,17 @@ function viewLogin() {
       const modeBtn = (m, allowed) => `<button type="button" data-act="proto-mode" data-id="${p.id}" data-mode="${m}" class="${isOpen && mode === m ? 'on' : ''}" ${allowed && isOpen ? '' : 'disabled'} title="${allowed ? m.toUpperCase() + ' 登录' : '该版本不支持 ' + m.toUpperCase() + ' 登录'}">${m.toUpperCase()}</button>`;
       return `<div class="proto ${isOpen ? '' : 'off'}">
         <label class="switch"><input type="checkbox" data-act="proto-toggle" data-id="${p.id}" ${isOpen ? 'checked' : ''} aria-label="开放 ${esc(p.label)}"><span></span></label>
-        <div><div class="pname">${isOpen ? `<span class="order">${index + 1}</span>` : ''}${esc(p.label)}</div>
+        <div><div class="pname">${isOpen ? `<span class="order">${shown.findIndex(o => o.id === p.id) + 1 || '–'}</span>` : ''}${esc(p.label)}</div>
           <div class="pmeta">${p.pad ? '平板' : '手机'} · 协议 ID ${p.id}${p.nt ? '' : ' · 仅支持 WT'}${!p.pad ? ' · 会与用户手机 QQ 互相顶号' : ''}</div></div>
         <div class="seg" role="group" aria-label="登录方式">${modeBtn('nt', p.nt)}${modeBtn('wt', p.wt)}</div>
         <input class="input pname-input" data-act="proto-name" data-id="${p.id}" maxlength="24" value="${esc(lp?.name || '')}" placeholder="显示名称（默认：${esc(p.label)}）" ${isOpen ? '' : 'disabled'} aria-label="${esc(p.label)} 的显示名称">
         <div class="movers">${isOpen ? `<button type="button" class="btn icon ghost" data-act="proto-move" data-id="${p.id}" data-dir="-1" ${index === 0 ? 'disabled' : ''} aria-label="上移">${icon('up')}</button><button type="button" class="btn icon ghost" data-act="proto-move" data-id="${p.id}" data-dir="1" ${index === open.length - 1 ? 'disabled' : ''} aria-label="下移">${icon('down')}</button>` : ''}</div>
       </div>`;
     }).join('');
-    protoBody = `${legacyProtocols() ? `<div class="notice warn">${icon('alert')}<span>这是从旧版本沿用的默认设置：开放全部平板协议。确认无误后保存一次即可固定下来。</span></div>` : ''}
+    protoBody = `${retiredOpen().length && !shown.length ? `<div class="notice warn">${icon('alert')}<span>原来开放的协议已被 Mengka 停用，用户现在无法登录。请在下面重新打开一个，再保存。</span></div>` : ''}${legacyProtocols() ? `<div class="notice warn">${icon('alert')}<span>这是从旧版本沿用的默认设置：开放全部平板协议。确认无误后保存一次即可固定下来。</span></div>` : ''}
       ${android.length ? `<div class="protos">${rows}</div>` : '<div class="empty">框架没有返回已启用的手机或平板协议。</div>'}
       <div class="legend">
-        <div><b>NT / WT 是什么？</b>QQ 的两种登录方式。部分版本只支持 WT（如 QQ 9.3.90、TIM 4.1.0），不支持的选项会变灰。</div>
+        <div><b>NT / WT 是什么？</b>QQ 的两种登录方式。部分版本只支持 WT（如 TIM 4.1.0），不支持的选项会变灰。</div>
         <div><b>平板还是手机？</b>平板协议不会把用户自己的手机 QQ 挤下线，一般优先开放平板。</div>
         <div><b>同一端只能有一个</b>用户已有同一端（如平板）的其他协议在线时，会提示他先下线。</div>
       </div>`;
@@ -764,7 +776,7 @@ function viewFeatures() {
     ${S.aliases.length ? `<div class="alias-list"><div class="alias alias-head"><span>官方原名</span><span></span><span>简称</span><span></span></div>${rows}</div>`
       : '<div class="empty">还没有项目。点击上方按钮读取，或手动添加一条。</div>'}
     <div class="row between"><button type="button" class="btn sm" data-act="alias-add">${icon('plus', 'sm')}手动添加</button><span class="verr" id="aliasError">${esc(problem)}</span></div>`;
-  return `${card('自动登录', 'Mengka 3.6.1 起，每个 QQ 实例可以单独设置断线后是否自动登录。', autoBody)}
+  return `${card('自动登录', '每个 QQ 实例可以单独设置断线后是否自动登录。', autoBody)}
     ${card('项目简称', '等级项目的官方名称往往很长。可以起个简称，用户在“项目开关”里看到简称，也能用简称开关项目。', projBody)}`;
 }
 
@@ -788,7 +800,7 @@ function replyListHTML() {
 function replyPreviewHTML() {
   const entry = S.byId[S.reply];
   if (!entry) return '';
-  const before = {menu: '等级菜单', pad_start: '开始登录', login_choose_protocol: '开始登录', repair_submitted: '立即补挂', project_list: '项目开关', autologin_status: '自动登录'}[entry.id];
+  const before = {menu: '等级菜单', pad_start: '开始登录', login_choose_protocol: '开始登录', repair_submitted: '立即补挂', project_list: '项目开关', autologin_status: '自动登录', level_info: '我的等级'}[entry.id];
   const msgs = before ? [{me: true, text: before}] : [];
   msgs.push({text: render(entry.id)});
   return phone(msgs, '占位符已替换为示例内容。');

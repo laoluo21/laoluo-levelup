@@ -18,7 +18,7 @@ import (
 
 type Object = map[string]any
 
-const Version = "0.4.1"
+const Version = "0.5.0"
 
 // Actions is the complete permission list declared in mengka-plugin.json. Keep it minimal:
 // the framework rejects manifests that declare removed or unknown actions.
@@ -29,7 +29,7 @@ var Actions = []string{
 	"submit_identity_phone", "confirm_identity_sms",
 	"register_captcha", "captcha_heartbeat", "ntlogin_submit_slider", "wtlogin_submit_slider",
 	"wtlogin_get_security_verify_methods", "wtlogin_get_sms", "wtlogin_check_sms",
-	"get_account_auto_login", "set_account_auto_login", "level_task_management",
+	"get_account_auto_login", "set_account_auto_login", "level_task_management", "get_qq_level_active_days",
 }
 var allowed = func() map[string]bool {
 	m := map[string]bool{}
@@ -129,6 +129,21 @@ func Int(v any) int64 {
 		if n == float64(int64(n)) {
 			return int64(n)
 		}
+	}
+	return -1
+}
+
+// Float reads a JSON number with decimals; -1 means missing or malformed.
+func Float(v any) float64 {
+	switch n := v.(type) {
+	case json.Number:
+		if f, err := n.Float64(); err == nil {
+			return f
+		}
+	case float64:
+		return n
+	case int64:
+		return float64(n)
 	}
 	return -1
 }

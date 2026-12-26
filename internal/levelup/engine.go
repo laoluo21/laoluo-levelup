@@ -3,6 +3,7 @@ package levelup
 import (
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -136,7 +137,7 @@ func (e *Engine) bot() (Bot, error) {
 	if err != nil {
 		return Bot{}, err
 	}
-	b, err := findConfiguredBot(d, e.Config.BotQQ, "android", e.Config.BotProtocolID)
+	b, err := configuredRobot(d, e.Config)
 	if err != nil || b == nil {
 		return Bot{}, errors.New("BOT_NOT_FOUND")
 	}
@@ -192,9 +193,6 @@ func (e *Engine) Handle(event Object) {
 	if sender < 10000 || sender == e.Config.BotQQ {
 		return
 	}
-	if e.Config.BotProtocolID != nil && Int(event["protocol_id"]) != *e.Config.BotProtocolID {
-		return
-	}
 	// Ordinary chat never reaches the framework: only commands and replies to an open session.
 	text, ok := eventText(event)
 	if !ok {
@@ -208,7 +206,7 @@ func (e *Engine) Handle(event Object) {
 	if err != nil {
 		return
 	}
-	b, err := findConfiguredBot(d, e.Config.BotQQ, "android", e.Config.BotProtocolID)
+	b, err := configuredRobot(d, e.Config)
 	if err != nil || b == nil || b.PID != Int(event["protocol_id"]) {
 		return
 	}
@@ -236,7 +234,7 @@ func (e *Engine) Handle(event Object) {
 	if time.Since(last) < time.Second {
 		return
 	}
-	if err = e.handle(sender, command, text); err != nil {
+	if err = e.handle(sender, command, text); err != nil && !errors.Is(err, errLoginRequired) {
 		_ = e.replyError(sender, err)
 	}
 }
@@ -271,6 +269,8 @@ func (e *Engine) handle(qq int64, command, raw string) error {
 		return e.securityQR(qq)
 	case "已发送":
 		return e.checkSent(qq)
+	case "我的等级":
+		return e.showLevel(qq)
 	case "自动登录", "自动登录 开启", "自动登录 关闭", "自动登录 默认":
 		return e.autoLogin(qq, strings.TrimSpace(strings.TrimPrefix(command, "自动登录")))
 	}
@@ -373,12 +373,16 @@ func (e *Engine) requireAccount(qq int64) (*Bot, error) {
 	}
 	b := e.userAccount(d, qq)
 	if b == nil || b.Status != 1 {
-		_ = e.reply(qq, "pad_required")
-		return nil, errors.New("LOGIN_REQUIRED")
+		if err = e.reply(qq, "pad_required"); err != nil {
+			return nil, err
+		}
+		return nil, errLoginRequired
 	}
 	return b, nil
 }
 
+// errLoginRequired means the user has already been told to log in first.
+var errLoginRequired = errors.New("LOGIN_REQUIRED")
 var errStateChanged = errors.New("ACCOUNT_STATE_CHANGED")
 
 type slotBusyError struct{ label string }
@@ -604,25 +608,34 @@ func collectTasks(v any, out map[string][]Object) {
 		}
 	}
 }
+func taskDone(row Object, today string) bool {
+	switch Str(row["status"]) {
+	case "1", "completed", "confirmed":
+		return true
+	}
+	if Bool(row["is_done"]) || Int(row["status"]) == 1 {
+		return true
+	}
+	// A sign-in can be complete on a day with no acceleration reward.
+	date := Str(row["action_done_date"])
+	return Bool(row["action_done"]) && (date == today || date == "")
+}
+func anyDone(rows []Object, today string) bool {
+	for _, row := range rows {
+		if taskDone(row, today) {
+			return true
+		}
+	}
+	return false
+}
 func canRepairTask(rows []Object, today string) bool {
 	incomplete := false
 	for _, row := range rows {
-		done, hasDone := row["is_done"].(bool)
+		if taskDone(row, today) || Bool(row["is_paid_task"]) {
+			return false
+		}
+		_, hasDone := row["is_done"].(bool)
 		status := row["status"]
-		switch Str(status) {
-		case "1", "completed", "confirmed":
-			return false
-		}
-		if done || Int(status) == 1 || Bool(row["is_paid_task"]) {
-			return false
-		}
-		// A sign-in can be complete on a day with no acceleration reward.
-		if Bool(row["action_done"]) {
-			date := Str(row["action_done_date"])
-			if date == today || date == "" {
-				return false
-			}
-		}
 		for _, key := range []string{"available", "can_execute", "executable"} {
 			if allowed, ok := row[key].(bool); ok && !allowed {
 				return false
@@ -637,7 +650,8 @@ const pcOnlineTask = "电脑QQ在线"
 
 // repair submits selected, supported and still-incomplete tasks through the official
 // level_task_management run. For the PC-online task Mengka itself matches the user's Linux
-// instance, or creates one from the Android account and tries password-free login.
+// instance, or creates one and tries password-free login. Since 3.8.1 an explicit run also brings
+// an existing Linux instance back online after today's task is done, so that case is submitted too.
 func (e *Engine) repair(qq int64) error {
 	b, err := e.requireAccount(qq)
 	if err != nil {
@@ -676,9 +690,16 @@ func (e *Engine) repair(qq int64) error {
 	collectTasks(state["membership_tasks"], tasks)
 	supported := stringsList(state["supported_tasks"])
 	today := time.Now().In(time.FixedZone("Asia/Shanghai", 8*60*60)).Format(time.DateOnly)
+	var linux *Bot
+	if includes(selected, pcOnlineTask) {
+		if d, err := e.dir(); err == nil {
+			linux = e.linuxAccount(d, qq)
+		}
+	}
 	batch := []string{}
 	for _, s := range selected {
-		if includes(supported, s) && canRepairTask(tasks[s], today) {
+		restore := s == pcOnlineTask && linux != nil && linux.Status == 0 && anyDone(tasks[s], today)
+		if includes(supported, s) && (restore || canRepairTask(tasks[s], today)) {
 			batch = append(batch, s)
 		}
 	}
@@ -714,12 +735,8 @@ func (e *Engine) repair(qq int64) error {
 	run := selector(qq, b.PID)
 	run["operation"] = "run"
 	run["tasks"] = batch
-	if includes(batch, pcOnlineTask) {
-		if d, err := e.dir(); err == nil {
-			if linux := e.linuxAccount(d, qq); linux != nil {
-				run["pc_protocol_id"] = linux.PID
-			}
-		}
+	if includes(batch, pcOnlineTask) && linux != nil {
+		run["pc_protocol_id"] = linux.PID
 	}
 	labels := make([]string, 0, len(batch))
 	for _, name := range batch {
@@ -781,6 +798,39 @@ func (e *Engine) runBatch(qq int64, run Object, batch, supported []string) {
 		rows = append(rows, e.replyText("repair_result_row", "项目名称", e.taskLabel(name, supported), "项目结果", text))
 	}
 	_ = e.reply(qq, "repair_result", "结果列表", strings.Join(rows, "\n"), "电脑上线提示", pcHint)
+}
+
+// showLevel reports the QQ level and accumulated active days of the user's own online account.
+func (e *Engine) showLevel(qq int64) error {
+	d, err := e.dir()
+	if err != nil {
+		return err
+	}
+	b := e.userAccount(d, qq)
+	if b == nil || b.Status != 1 {
+		b = e.linuxAccount(d, qq)
+	}
+	if b == nil || b.Status != 1 {
+		return e.reply(qq, "pad_required")
+	}
+	v, err := Call(e.API, "get_qq_level_active_days", selector(qq, b.PID))
+	if err != nil {
+		return err
+	}
+	r := Obj(v)
+	level, days := Int(r["level"]), Float(r["active_days"])
+	if Int(r["self_id"]) != qq || level < 0 || days < 0 {
+		return errors.New("LEVEL_SCHEMA")
+	}
+	hint := ""
+	// Level n takes n²+4n active days. Stay silent when the reported pair does not fit that rule.
+	if next := float64((level + 1) * (level + 5)); days >= float64(level*(level+4)) && days < next {
+		hint = "\n" + e.replyText("level_next", "剩余天数", daysText(next-days))
+	}
+	return e.reply(qq, "level_info", "等级", strconv.FormatInt(level, 10), "活跃天数", daysText(days), "升级提示", hint)
+}
+func daysText(days float64) string {
+	return strconv.FormatFloat(math.Round(days*100)/100, 'f', -1, 64)
 }
 
 // autoLogin lets a user read or change Mengka's per-account auto-login for their own accounts.

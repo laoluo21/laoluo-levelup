@@ -35,6 +35,7 @@ type fakeAPI struct {
 	addCreates     bool
 	addErr         error
 	loginErr       error
+	levelReply     Object
 	loginReply     Object
 	queryErr       error
 	scanReply      Object
@@ -52,12 +53,12 @@ func protocolEntry(id int64, platform, typ, version string) Object {
 	return Object{"id": id, "platform": platform, "type": typ, "version": version, "state": true}
 }
 
-// Mirrors the Mengka 3.6.1 catalog shape (get_protocol_list); IDs are fixture values.
+// Mirrors the Mengka 3.8.4 catalog shape (get_protocol_list); IDs are fixture values.
 func defaultProtocols() []any {
-	return []any{protocolEntry(0, "Android", "Phone", "9.3.75"), protocolEntry(1, "Android", "Pad", "9.3.75"), protocolEntry(2, "PC", "Linux", "3.2.32")}
+	return []any{protocolEntry(0, "Android", "Phone", "9.3.95"), protocolEntry(1, "Android", "Pad", "9.3.95"), protocolEntry(2, "PC", "Linux", "3.2.32")}
 }
 func account(qq, pid, device, status int64, kind string) Object {
-	platform, typ, version := "Android", "Pad", "9.3.75"
+	platform, typ, version := "Android", "Pad", "9.3.95"
 	if kind == "linux" {
 		platform, typ, version = "PC", "Linux", "3.2.32"
 	}
@@ -207,6 +208,11 @@ func (f *fakeAPI) Call(ctx context.Context, action string, p Object) (any, error
 			mode = "inherit"
 		}
 		return Object{"self_id": qq, "protocol_id": pid, "mode": mode, "enable": mode == "on", "global_enabled": false, "cache_enabled": true, "effective": mode == "on"}, nil
+	case "get_qq_level_active_days":
+		if f.levelReply != nil {
+			return f.levelReply, nil
+		}
+		return Object{"self_id": qq, "protocol_id": pid, "level": json.Number("32"), "active_days": json.Number("1165.5")}, nil
 	case "level_task_management":
 		if f.restrict && Str(p["operation"]) != "status" {
 			return nil, &RemoteError{Code: "QQ_LEVEL_TOO_LOW", Status: "restricted", RequiredLevel: 32, CurrentLevel: 20, Message: "当前 QQ 等级为 20 级，此 API 至少需要 32 级"}
@@ -315,7 +321,7 @@ func event(qq int64, id int64, text string) Object {
 	return Object{"post_type": "friend_message", "self_id": robot, "protocol_id": int64(1), "sender": Object{"user_id": qq}, "message_id": id, "message": []any{Object{"type": "text", "data": Object{"text": text}}}}
 }
 
-// multiProtocol opens QQ 9.3.75 Pad (NT), QQ 9.3.90 Pad and TIM 4.1.0 Pad (WT).
+// multiProtocol opens QQ 9.3.95 Pad (NT), QQ 9.3.90 Pad and TIM 4.1.0 Pad (WT).
 func multiProtocol(e *Engine, api *fakeAPI) {
 	api.protocols = append(api.protocols, protocolEntry(3, "Android", "Pad", "9.3.90"), protocolEntry(4, "Android", "Pad", "4.1.0"))
 	e.Config.LoginProtocols = []LoginProtocol{{ID: 1, Mode: "nt"}, {ID: 3, Mode: "wt"}, {ID: 4, Mode: "wt", Name: "TIM平板"}}
@@ -396,7 +402,7 @@ func TestProtocolChoiceInChatUsesAdministratorMode(t *testing.T) {
 	multiProtocol(e, api)
 	e.Handle(event(user, 1, "开始登录"))
 	list := message(api)
-	for _, want := range []string{"1. QQ 9.3.75 平板（NT）", "2. QQ 9.3.90 平板（WT）", "3. TIM平板（WT）"} {
+	for _, want := range []string{"1. QQ 9.3.95 平板（NT）", "2. QQ 9.3.90 平板（WT）", "3. TIM平板（WT）"} {
 		if !strings.Contains(list, want) {
 			t.Fatalf("protocol list %q lacks %q", list, want)
 		}
@@ -504,7 +510,7 @@ func TestExistingAccountAndManualValidationEnablesNewTasks(t *testing.T) {
 	if len(stringsList(api.settings["selected_tasks"])) != 3 || Bool(api.settings["schedule_enabled"]) || Str(api.settings["schedule_time"]) != "07:30" {
 		t.Fatal("new defaults/schedule preservation")
 	}
-	if !strings.Contains(message(api), "QQ 9.3.75 平板已确认登录成功") {
+	if !strings.Contains(message(api), "QQ 9.3.95 平板已确认登录成功") {
 		t.Fatalf("unexpected success text %q", message(api))
 	}
 }
@@ -702,7 +708,7 @@ func TestExpiredSessionLegacyDefaultsAndProtocolZero(t *testing.T) {
 	if e.flow(user) != nil {
 		t.Fatal("session did not expire")
 	}
-	d := Directory{Protocols: []Protocol{{ID: 0, Platform: "Android", Type: "Pad", Version: "9.3.75", Enabled: true}, {ID: 5, Platform: "Android", Type: "Pad", Version: "4.1.0", Enabled: true}, {ID: 6, Platform: "Android", Type: "Phone", Version: "9.3.75", Enabled: true}}}
+	d := Directory{Protocols: []Protocol{{ID: 0, Platform: "Android", Type: "Pad", Version: "9.3.95", Enabled: true}, {ID: 5, Platform: "Android", Type: "Pad", Version: "4.1.0", Enabled: true}, {ID: 6, Platform: "Android", Type: "Phone", Version: "9.3.95", Enabled: true}}}
 	opts := loginOptions(Config{}, d)
 	if len(opts) != 2 || opts[0].ID != 0 || !opts[0].NT || opts[1].ID != 5 || opts[1].NT || opts[1].Label != "TIM 4.1.0 平板" {
 		t.Fatalf("legacy defaults: %+v", opts)
@@ -714,10 +720,10 @@ func TestExpiredSessionLegacyDefaultsAndProtocolZero(t *testing.T) {
 	if opts = loginOptions(Config{LoginProtocols: []LoginProtocol{{ID: 5, Mode: "nt"}}}, d); len(opts) != 0 {
 		t.Fatal("NT accepted for a WT-only protocol")
 	}
-	if err := validateLoginProtocols(Config{LoginProtocols: []LoginProtocol{{ID: 5, Mode: "nt"}}}, d); err == nil {
+	if err := validateLoginProtocols(Config{LoginProtocols: []LoginProtocol{{ID: 5, Mode: "nt"}}}, d, nil); err == nil {
 		t.Fatal("admin validation accepted NT for TIM")
 	}
-	if err := validateLoginProtocols(Config{LoginProtocols: []LoginProtocol{{ID: 6, Mode: "wt"}}}, d); err != nil {
+	if err := validateLoginProtocols(Config{LoginProtocols: []LoginProtocol{{ID: 6, Mode: "wt"}}}, d, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -895,7 +901,7 @@ func TestAutoLoginCommandOnlyTouchesOwnAccounts(t *testing.T) {
 	e, api, _ := fixture(t)
 	api.accounts = append(api.accounts, account(user, 1, 2, 1, "pad"), account(user, 2, 3, 0, "linux"), account(other, 1, 4, 1, "pad"))
 	e.Handle(event(user, 1, "自动登录"))
-	if count(api, "get_account_auto_login") != 2 || !strings.Contains(message(api), "QQ 9.3.75 平板：跟随框架默认") || !strings.Contains(message(api), "Linux电脑") {
+	if count(api, "get_account_auto_login") != 2 || !strings.Contains(message(api), "QQ 9.3.95 平板：跟随框架默认") || !strings.Contains(message(api), "Linux电脑") {
 		t.Fatalf("status: %q", message(api))
 	}
 	say(e, user, 2, "自动登录 开启")
@@ -1190,5 +1196,131 @@ func TestSeenEventsEvictOldestAtCapacity(t *testing.T) {
 	}
 	if _, ok := e.Store.Snapshot().Seen["0"]; ok {
 		t.Fatal("oldest entry kept")
+	}
+}
+
+// Mengka 3.8.4: QQ 9.3.95 on 0/1, Linux on 2, TIM on 7/8; 5/6 (QQ 9.3.90) are gone.
+func currentCatalog() []any {
+	return []any{protocolEntry(0, "Android", "Phone", "9.3.95"), protocolEntry(1, "Android", "Pad", "9.3.95"), protocolEntry(2, "PC", "Linux", "3.2.32"),
+		protocolEntry(7, "Android", "Phone", "4.1.0"), protocolEntry(8, "Android", "Pad", "4.1.0"), protocolEntry(9, "OfficialBot", "WebSocket", "v2")}
+}
+func TestRobotFollowsItsAccountWhenPinnedProtocolIsRetired(t *testing.T) {
+	e, api, _ := fixture(t)
+	api.protocols = currentCatalog()
+	retired := int64(6)
+	e.Config.BotProtocolID = &retired
+	leftover := account(robot, 6, 9, 0, "pad")
+	api.accounts = append(api.accounts, leftover)
+	say(e, user, 1, "等级菜单")
+	if count(api, "send_friend_msg") != 1 || Int(last(api, "send_friend_msg")["protocol_id"]) != 1 {
+		t.Fatal("robot on the current protocol did not answer")
+	}
+	// Two candidates are never guessed between.
+	api.accounts = append(api.accounts, account(robot, 0, 10, 1, "phone"))
+	say(e, user, 2, "等级菜单")
+	if count(api, "send_friend_msg") != 1 {
+		t.Fatal("ambiguous robot answered")
+	}
+	// A pinned protocol that still exists stays strict.
+	pad := int64(0)
+	e.Config.BotProtocolID = &pad
+	say(e, user, 3, "等级菜单")
+	if count(api, "send_friend_msg") != 1 {
+		t.Fatal("event from another protocol was answered")
+	}
+}
+func TestRetiredOpenProtocolDoesNotBlockSaving(t *testing.T) {
+	e, api, dir := fixture(t)
+	api.protocols = currentCatalog()
+	e.Config.LoginProtocols = []LoginProtocol{{ID: 6, Mode: "wt"}, {ID: 1, Mode: "nt"}}
+	c := e.CurrentConfig()
+	c.SessionMinutes = 20
+	if err := e.SaveConfig(dir+"/config.json", c); err != nil {
+		t.Fatal(err)
+	}
+	c.LoginProtocols = append(c.LoginProtocols, LoginProtocol{ID: 5, Mode: "wt"})
+	if err := e.SaveConfig(dir+"/config.json", c); err == nil {
+		t.Fatal("a retired protocol was newly opened")
+	}
+	d, _ := e.dir()
+	if opts := loginOptions(e.Config, d); len(opts) != 1 || opts[0].ID != 1 || opts[0].Label != "QQ 9.3.95 平板" {
+		t.Fatalf("users must only see current protocols: %+v", opts)
+	}
+}
+func TestRejectedLinuxLoginClosesSessionButUncertainKeepsIt(t *testing.T) {
+	for _, tc := range []struct {
+		err  *RemoteError
+		open bool
+	}{{&RemoteError{Code: "TIER_CAPABILITY_FORBIDDEN", Status: "restricted"}, false}, {&RemoteError{Code: "IPC_TIMEOUT", Uncertain: true}, true}} {
+		e, api, _ := fixture(t)
+		api.accounts = append(api.accounts, account(user, 1, 2, 1, "pad"))
+		api.loginErr = tc.err
+		say(e, user, 1, "电脑登录")
+		if (e.flow(user) != nil) != tc.open {
+			t.Fatalf("%s: session open = %v", tc.err.Code, !tc.open)
+		}
+	}
+}
+func TestRepairRestoresOfflineLinuxAfterTaskIsDone(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		linux int64
+		on    bool
+		want  bool
+	}{{"offline", 0, true, true}, {"online", 1, true, false}, {"logging in", 2, true, false}, {"none", -1, true, false}, {"switched off", 0, false, false}} {
+		e, api, _ := fixture(t)
+		api.accounts = append(api.accounts, account(user, 1, 2, 1, "pad"))
+		if tc.linux >= 0 {
+			api.accounts = append(api.accounts, account(user, 2, 3, tc.linux, "linux"))
+		}
+		api.settings["selected_tasks"] = []any{"签到"}
+		if tc.on {
+			api.settings["selected_tasks"] = []any{"签到", pcOnlineTask}
+		}
+		Obj(api.taskRows[0])["is_done"] = true
+		Obj(api.taskRows[2])["is_done"] = true
+		Obj(api.taskRows[2])["can_execute"] = false
+		say(e, user, 1, "立即补挂")
+		run := last(api, "level_task_management")
+		if ran := Str(run["operation"]) == "run"; ran != tc.want {
+			t.Fatalf("%s: ran = %v", tc.name, ran)
+		}
+		if tasks := stringsList(run["tasks"]); tc.want && (len(tasks) != 1 || tasks[0] != pcOnlineTask || Int(run["pc_protocol_id"]) != 2) {
+			t.Fatalf("%s: %v", tc.name, run)
+		}
+	}
+}
+func TestMyLevel(t *testing.T) {
+	e, api, _ := fixture(t)
+	say(e, user, 1, "我的等级")
+	if count(api, "get_qq_level_active_days") != 0 || !strings.Contains(message(api), "开始登录") {
+		t.Fatal("level queried without an online account")
+	}
+	api.accounts = append(api.accounts, account(user, 1, 2, 0, "pad"), account(user, 2, 3, 1, "linux"))
+	say(e, user, 2, "我的等级")
+	if p := last(api, "get_qq_level_active_days"); Int(p["self_id"]) != user || Int(p["protocol_id"]) != 2 {
+		t.Fatalf("online Linux account not used: %v", p)
+	}
+	api.setStatus(user, 1, 1)
+	say(e, user, 3, "我的等级")
+	if p := last(api, "get_qq_level_active_days"); Int(p["protocol_id"]) != 1 || message(api) != "当前等级：32级\n累计活跃：1165.5天\n距离下一级约还需 55.5 天活跃。" {
+		t.Fatalf("%v %q", p, message(api))
+	}
+	api.levelReply = Object{"self_id": user, "level": json.Number("32"), "active_days": json.Number("20")}
+	say(e, user, 4, "我的等级")
+	if message(api) != "当前等级：32级\n累计活跃：20天" {
+		t.Fatalf("hint must be dropped when level and days disagree: %q", message(api))
+	}
+	api.levelReply = Object{"self_id": other, "level": json.Number("32"), "active_days": json.Number("20")}
+	say(e, user, 5, "我的等级")
+	if !strings.Contains(message(api), "操作未完成") {
+		t.Fatal("another account's level was shown")
+	}
+}
+func TestLoginRequiredIsSaidOnce(t *testing.T) {
+	e, api, _ := fixture(t)
+	say(e, user, 1, "立即补挂")
+	if all := messages(api); len(all) != 1 || !strings.Contains(all[0], "请先发送“开始登录”") {
+		t.Fatalf("replies: %v", all)
 	}
 }

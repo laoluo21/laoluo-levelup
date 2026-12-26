@@ -454,8 +454,8 @@ func (e *Engine) startLinux(qq int64) error {
 	if old != nil && old.Status == 2 {
 		return e.reply(qq, "linux_pending")
 	}
-	// An existing offline instance is logged in as configured: Mengka 3.6.1 creates it for the
-	// PC task from the Android account, and update_account would wipe its login cache. A new
+	// An existing offline instance is logged in as configured: Mengka creates it for the
+	// PC task, and update_account would wipe its login cache. A new
 	// one is NT with an empty password, so login_account returns its own QR code.
 	b := old
 	if b == nil {
@@ -470,6 +470,7 @@ func (e *Engine) startLinux(qq int64) error {
 	e.setFlow(qq, f)
 	v, err := Call(e.API, "login_account", selector(qq, b.PID))
 	if err != nil {
+		e.endUnlessUncertain(qq, err)
 		return err
 	}
 	r := Obj(v)

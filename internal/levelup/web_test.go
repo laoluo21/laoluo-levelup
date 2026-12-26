@@ -305,7 +305,13 @@ func TestWebPreview(t *testing.T) {
 		t.Skip("manual visual preview")
 	}
 	w := webTest(t)
-	w.api.protocols = append(w.api.protocols, protocolEntry(3, "Android", "Pad", "9.3.90"), protocolEntry(4, "Android", "Pad", "4.1.0"))
+	w.api.protocols = currentCatalog()
+	if os.Getenv("LAOLUO_UI_RETIRED") == "1" {
+		// An upgrade from 9.3.90: robot and the only open protocol still point at retired IDs.
+		retired := int64(6)
+		w.e.Config.BotProtocolID = &retired
+		w.e.Config.LoginProtocols = []LoginProtocol{{ID: 6, Mode: "wt"}}
+	}
 	w.api.accounts = append(w.api.accounts, account(user, 1, 2, 1, "pad"), account(user, 2, 3, 0, "linux"), account(other, 0, 4, 1, "phone"))
 	for i, name := range []string{"等级小助手", "测试用户", "测试用户", "<b>备用号</b>"} {
 		Obj(w.api.accounts[i])["nickname"] = name
@@ -424,7 +430,7 @@ func TestWebLoginProtocolsAreValidatedAgainstCatalogAndKeptForOlderClients(t *te
 		t.Fatalf("TIM catalog entry: %v", byID[4])
 	}
 	if pad := byID[1]; pad == nil || !Bool(pad["nt"]) || !Bool(pad["wt"]) || Str(pad["default_mode"]) != "nt" {
-		t.Fatalf("9.3.75 catalog entry: %v", byID[1])
+		t.Fatalf("9.3.95 catalog entry: %v", byID[1])
 	}
 	if linux := byID[2]; linux == nil || Str(linux["kind"]) != "linux" {
 		t.Fatal("linux catalog entry")
